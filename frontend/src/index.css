@@ -1,3 +1,19 @@
+:root {
+  --color-bg: #efedf3;
+  --color-surface: #f8f7fb;
+  --color-ink: #22223b;
+  --color-ink-soft: #56566f;
+  --color-border: #dad6e4;
+  --color-accent: #b8860b;
+  --color-accent-ink: #7a5c05;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Work Sans", system-ui, -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   font-family: system-ui, -apple-system, sans-serif;
@@ -18,8 +34,100 @@ nav a {
   font-weight: 500;
 }
 
+nav a:hover {
+  color: var(--color-accent-ink);
+}
+
 main {
   padding: 2rem;
   max-width: 800px;
   margin: 0 auto;
+}
+
+/* ---- Closet / Home screen ---- */
+
+.closet-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  margin-bottom: 1.75rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.closet-header h1 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 2rem;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.closet-count {
+  font-size: 0.9rem;
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+
+.closet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1.5rem;
+}
+
+.closet-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.closet-card-swatch {
+  aspect-ratio: 4 / 5;
+  width: 100%;
+}
+
+.closet-card-body {
+  padding: 0.9rem 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.closet-card-name {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 500;
+  margin: 0;
+  line-height: 1.25;
+}
+
+.closet-card-meta {
+  font-size: 0.82rem;
+  color: var(--color-ink-soft);
+  margin: 0;
+}
+
+.closet-card-meta .dot {
+  margin: 0 0.4em;
+  color: var(--color-border);
+}
+
+.closet-card-notes {
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+  font-style: italic;
+  margin: 0.35rem 0 0;
+  line-height: 1.35;
+}
+
+.closet-empty {
+  border: 1px dashed var(--color-border);
+  border-radius: 4px;
+  padding: 3rem 1.5rem;
+  text-align: center;
+  color: var(--color-ink-soft);
 }
