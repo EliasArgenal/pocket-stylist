@@ -1,3 +1,7 @@
-# TODO (Andres): register ClothingItemViewSet with a router once views.py
-# is filled in.
-urlpatterns = []
+from rest_framework.routers import DefaultRouter
+from .views import ClothingItemViewSet
+
+router = DefaultRouter()
+router.register(r"items", ClothingItemViewSet, basename="clothing-item")
+
+urlpatterns = router.urls

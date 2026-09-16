@@ -1,24 +1,188 @@
 """
 Auto-tagging pipeline for uploaded clothing photos.
 
-TODO (Andres):
-- remove_background(image_file): use rembg to strip the background from an
-  uploaded photo and return the processed image.
-- classify_attributes(image): run a classifier or vision-language model to
-  fill in category/color/pattern/brand. Model choice is still TBD per the
-  proposal's Survey of Technology.
-- tag_clothing_item(clothing_item): tie the two together and save the
-  results onto the ClothingItem instance.
+Flow: 
+   upload image
+        -> remove_background()   -> RGBA PNG with transparent background
+        -> classify_attributes() -> dict of {category, color, pattern, brand}
+        -> tag_clothing_item()   -> writes results back to the model
+
+  Current model for classifying attributes is still being determined,
+  but I will use CLIP zero-shot.
+
+  Install:
+    pip install torch --index-url https://download.pytorch.org/whl/cpu
+    pip install "rembg[cpu]" pillow transformers
+
+
 """
 
+from __future__ import annotations
 
-def remove_background(image_file):
-    raise NotImplementedError
+import io
+import logging
+from typing import Any
+
+from django.core.files.base import ContentFile
+from PIL import Image
+
+logger = logging.getLogger(__name__)
+
+ #1 Removing the background 
+
+def remove_background(image_file) -> Image.Image:
+    """Strip the background using rembg. Returns a PIL Image in RGBA."""
+    try:
+        from rembg import remove
+    except ImportError as e:
+        raise ValueError(
+            "rembg is not installed. Run: pip install 'rembg[cpu]'"
+        ) from e
+
+    if hasattr(image_file, "read"):
+        image_file.seek(0)
+        img = Image.open(image_file)
+    elif isinstance(image_file, (bytes, bytearray)):
+        img = Image.open(io.BytesIO(image_file))
+    else:
+        img = Image.open(image_file)
+
+    img = img.convert("RGBA")
+    return remove(img)
+
+ #2 Classifying attributes
+
+_CATEGORY_PROMPTS = {
+    "TOP":       ["a photo of a top", "a photo of a shirt or blouse",
+                  "a photo of a t-shirt or sweater"],
+    "BOTTOM":    ["a photo of pants", "a photo of jeans",
+                  "a photo of a skirt or shorts"],
+    "SHOES":     ["a photo of shoes", "a photo of sneakers or boots"],
+    "OUTERWEAR": ["a photo of a jacket", "a photo of a coat"],
+    "ACCESSORY": ["a photo of an accessory", "a photo of a hat, bag, or belt"],
+}
+
+_COLOR_LABELS = [
+    "black", "white", "gray", "beige", "brown",
+    "red", "orange", "yellow", "green",
+    "blue", "navy", "purple", "pink",
+]
+
+_PATTERN_LABELS = [
+    "solid", "striped", "plaid", "checkered",
+    "floral", "polka dot", "animal print", "geometric",
+]
+
+_CLIP_CACHE: tuple | None = None
 
 
-def classify_attributes(image):
-    raise NotImplementedError
+def _load_clip():
+    """Lazy-load and cache CLIP once per process."""
+    global _CLIP_CACHE
+    if _CLIP_CACHE is not None:
+        return _CLIP_CACHE
+
+    try:
+        import torch
+        from transformers import CLIPModel, CLIPProcessor
+    except ImportError as e:
+        raise RuntimeError(
+            "classify_attributes needs `torch` and `transformers`. "
+            "Install with: pip install torch transformers"
+        ) from e
+
+    name = "openai/clip-vit-base-patch32"
+    model = CLIPModel.from_pretrained(name)
+    processor = CLIPProcessor.from_pretrained(name)
+    model.eval()
+    _CLIP_CACHE = (model, processor, torch)
+    return _CLIP_CACHE
 
 
-def tag_clothing_item(clothing_item):
-    raise NotImplementedError
+def _zero_shot(image: Image.Image, prompts: list[str]) -> int:
+    """Return the index of the best-matching prompt."""
+    model, processor, torch = _load_clip()
+    inputs = processor(
+        text=prompts,
+        images=image.convert("RGB"),
+        return_tensors="pt",
+        padding=True,
+    )
+    with torch.no_grad():
+        outputs = model(**inputs)
+    probs = outputs.logits_per_image.softmax(dim=1)[0]
+    return int(probs.argmax())
+
+
+def classify_attributes(image: Image.Image) -> dict[str, Any]:
+    """
+    Predict category / color / pattern from an image.
+    `image` should be the RGBA output of remove_background().
+    `brand` is returned as None — needs a fine-tuned model (see notes).
+    """
+
+    cat_prompts, cat_keys = [], []
+    for key, prompts in _CATEGORY_PROMPTS.items():
+        cat_prompts.extend(prompts)
+        cat_keys.extend([key] * len(prompts))
+    category = cat_keys[_zero_shot(image, cat_prompts)]
+
+    # Color
+    color_prompts = [f"a {c} colored garment" for c in _COLOR_LABELS]
+    color = _COLOR_LABELS[_zero_shot(image, color_prompts)]
+
+    # Pattern
+    pattern_prompts = [f"a garment with a {p} pattern" for p in _PATTERN_LABELS]
+    pattern = _PATTERN_LABELS[_zero_shot(image, pattern_prompts)]
+
+    return {
+        "category": category,
+        "color": color,
+        "pattern": "" if pattern == "solid" else pattern,
+        "brand": None,
+    }
+
+ #3 Tagging clothed item 
+
+def tag_clothing_item(clothing_item) -> None:
+    """
+    Run the full pipeline and save results onto the ClothingItem.
+
+    Only fills fields the user left blank, so manual input wins.
+    """
+    try:
+        if not clothing_item.image:
+            raise ValueError(
+                f"ClothingItem {clothing_item.pk} has no image to tag."
+            )
+
+        processed = remove_background(clothing_item.image)
+
+        buf = io.BytesIO()
+        processed.save(buf, format="PNG")
+        buf.seek(0)
+        filename = f"item_{clothing_item.pk or 'new'}_nobg.png"
+        clothing_item.processed_image.save(
+            filename, ContentFile(buf.read()), save=False
+        )
+
+        attrs = classify_attributes(processed)
+
+        if not clothing_item.category and attrs.get("category"):
+            clothing_item.category = attrs["category"]
+        if not clothing_item.color and attrs.get("color"):
+            clothing_item.color = attrs["color"]
+        if not clothing_item.pattern and attrs.get("pattern"):
+            clothing_item.pattern = attrs["pattern"]
+        if not clothing_item.brand and attrs.get("brand"):
+            clothing_item.brand = attrs["brand"]
+
+        clothing_item.save()
+        logger.info("Tagged ClothingItem %s: %s", clothing_item.pk, attrs)
+
+    except Exception:
+        logger.exception(
+            "Tagging failed for ClothingItem %s",
+            getattr(clothing_item, "pk", None),
+        )
+        raise
