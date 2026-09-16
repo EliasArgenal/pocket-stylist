@@ -23,7 +23,6 @@ class ClothingItem(models.Model):
     category = models.CharField(
         max_length=20,
         choices=Category.choices,
-        # writable / manual for now → no default, or a sensible default
         blank=False,
         null=False,
     )

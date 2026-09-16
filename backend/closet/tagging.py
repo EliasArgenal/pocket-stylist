@@ -127,11 +127,9 @@ def classify_attributes(image: Image.Image) -> dict[str, Any]:
         cat_keys.extend([key] * len(prompts))
     category = cat_keys[_zero_shot(image, cat_prompts)]
 
-    # Color
     color_prompts = [f"a {c} colored garment" for c in _COLOR_LABELS]
     color = _COLOR_LABELS[_zero_shot(image, color_prompts)]
 
-    # Pattern
     pattern_prompts = [f"a garment with a {p} pattern" for p in _PATTERN_LABELS]
     pattern = _PATTERN_LABELS[_zero_shot(image, pattern_prompts)]
 
