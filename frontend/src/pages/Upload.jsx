@@ -3,6 +3,8 @@
 // (multipart/form-data) via apiClient, then show the tagging result.
 
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import apiClient from "../api/client";
 
 const CATEGORY_OPTIONS = [
   { value: "TOP", label: "Top" },
@@ -13,10 +15,13 @@ const CATEGORY_OPTIONS = [
 ];
 
 export default function Upload() {
+  const navigate = useNavigate();
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [category, setCategory] = useState("");
   const [color, setColor] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
 
   function handleFileChange(e) {
     const selected = e.target.files?.[0] ?? null;
@@ -26,9 +31,34 @@ export default function Upload() {
     setPreviewUrl(selected ? URL.createObjectURL(selected) : null);
   }
 
-  function handleSubmit(e) {
-    // Submit intentionally not wired up yet — see TODO block above.
+  async function handleSubmit(e) {
     e.preventDefault();
+    setSubmitError(null);
+
+    if (!file || !category || !color) {
+      setSubmitError("Photo, category, and color are all required.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("image", file);
+    formData.append("category", category);
+    formData.append("color", color);
+
+    setSubmitting(true);
+    try {
+      await apiClient.post("/closet/items/", formData);
+      navigate("/");
+    } catch (err) {
+      console.error("Failed to add closet item:", err);
+      setSubmitError(
+        err.response?.status === 401
+          ? "You need to be logged in to add items — no login flow exists yet."
+          : "Something went wrong adding this item. Check the console for details."
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -36,7 +66,8 @@ export default function Upload() {
       <div className="upload-header">
         <h1>Add an Item</h1>
         <p className="upload-subtitle">
-          Upload a photo and tag it manually for now — auto-tagging comes later.
+          Upload a photo and tag it manually for now — auto-tagging fills in
+          anything you leave blank.
         </p>
       </div>
 
@@ -88,12 +119,10 @@ export default function Upload() {
           />
         </div>
 
-        <button type="submit" className="upload-submit" disabled>
-          Add to Closet
+        <button type="submit" className="upload-submit" disabled={submitting}>
+          {submitting ? "Adding…" : "Add to Closet"}
         </button>
-        <p className="upload-note">
-          Submit is disabled until the upload endpoint is wired up.
-        </p>
+        {submitError && <p className="upload-note upload-note-error">{submitError}</p>}
       </form>
     </div>
   );
