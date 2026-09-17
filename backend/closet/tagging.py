@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 def remove_background(image_file) -> Image.Image:
     """Strip the background using rembg. Returns a PIL Image in RGBA."""
     try:
-        from rembg import remove
+        from rembg import remove, new_session
     except ImportError as e:
         raise ValueError(
             "rembg is not installed. Run: pip install 'rembg[cpu]'"
@@ -48,7 +48,9 @@ def remove_background(image_file) -> Image.Image:
         img = Image.open(image_file)
 
     img = img.convert("RGBA")
-    return remove(img)
+
+    session = new_session("u2netp")
+    return remove(img, session=session)
 
  #2 Classifying attributes
 
