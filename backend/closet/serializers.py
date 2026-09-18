@@ -29,8 +29,11 @@ class ClothingItemSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id",
-            "owner",             
-            "processed_image",    
+            "owner",
+            "image_url",           
+            "processed_image",       
+            "processed_image_url",   
+            "category_display",      
             "created_at",
         ]
 
@@ -49,7 +52,7 @@ class ClothingItemSerializer(serializers.ModelSerializer):
         return request.build_absolute_uri(url) if request else url
 
     def validate_image(self, value):
-        # 10 MB limit
+
         max_bytes = 10 * 1024 * 1024
         if value.size > max_bytes:
             raise serializers.ValidationError("Image must be under 10 MB.")
