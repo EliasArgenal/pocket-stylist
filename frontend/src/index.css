@@ -249,3 +249,31 @@ main {
   font-style: italic;
   margin: -0.6rem 0 0;
 }
+/* ---- Loading / error states (closet + upload) ---- */
+
+.closet-status {
+  font-size: 0.9rem;
+  color: var(--color-ink-soft);
+}
+
+.closet-status-error,
+.upload-note-error {
+  color: #a4302f;
+}
+
+.closet-card-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.closet-card-image-fallback {
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+}
+
+.upload-note-error {
+  font-style: normal;
+  font-weight: 500;
+}
