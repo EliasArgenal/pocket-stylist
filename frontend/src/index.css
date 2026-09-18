@@ -277,3 +277,107 @@ main {
   font-style: normal;
   font-weight: 500;
 }
+/* ---- Outfit suggestion screen ---- */
+
+.outfit-header {
+  margin-bottom: 1.75rem;
+}
+
+.outfit-header h1 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 2rem;
+  margin: 0 0 0.4rem;
+  letter-spacing: -0.01em;
+}
+
+.outfit-subtitle {
+  font-size: 0.9rem;
+  color: var(--color-ink-soft);
+  margin: 0;
+  font-style: italic;
+}
+
+.outfit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 640px;
+}
+
+.outfit-card {
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  padding: 1.1rem 1.25rem 1.25rem;
+}
+
+.outfit-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+}
+
+.outfit-badge {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-accent-ink);
+  background: #f3e9cf;
+  border-radius: 999px;
+  padding: 0.25rem 0.75rem;
+}
+
+.outfit-weather {
+  font-size: 0.82rem;
+  color: var(--color-ink-soft);
+}
+
+.outfit-items {
+  display: flex;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.outfit-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  width: 72px;
+}
+
+.outfit-item-swatch {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+}
+
+.outfit-item-label {
+  font-size: 0.72rem;
+  color: var(--color-ink-soft);
+  text-align: center;
+  margin: 0;
+  line-height: 1.25;
+}
+
+.outfit-card-footer {
+  display: flex;
+  gap: 0.6rem;
+  border-top: 1px solid var(--color-border);
+  padding-top: 0.85rem;
+}
+
+.outfit-feedback-btn {
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg);
+  cursor: not-allowed;
+  opacity: 0.6;
+}

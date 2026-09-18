@@ -35,15 +35,17 @@ export default function Upload() {
     e.preventDefault();
     setSubmitError(null);
 
-    if (!file || !category || !color) {
-      setSubmitError("Photo, category, and color are all required.");
+    if (!file || !category) {
+      setSubmitError("Photo and category are required.");
       return;
     }
 
     const formData = new FormData();
     formData.append("image", file);
     formData.append("category", category);
-    formData.append("color", color);
+    // Color is optional — the backend auto-fills it from the photo if
+    // left blank, so only send it when the user actually typed one.
+    if (color) formData.append("color", color);
 
     setSubmitting(true);
     try {
@@ -53,7 +55,7 @@ export default function Upload() {
       console.error("Failed to add closet item:", err);
       setSubmitError(
         err.response?.status === 401
-          ? "You need to be logged in to add items — no login flow exists yet."
+          ? "Not authenticated — set VITE_API_TOKEN in your .env (see src/api/client.js)."
           : "Something went wrong adding this item. Check the console for details."
       );
     } finally {
@@ -109,11 +111,11 @@ export default function Upload() {
         </div>
 
         <div className="upload-field">
-          <label htmlFor="upload-color">Color</label>
+          <label htmlFor="upload-color">Color (optional)</label>
           <input
             id="upload-color"
             type="text"
-            placeholder="e.g. Navy"
+            placeholder="e.g. Navy — leave blank to auto-detect"
             value={color}
             onChange={(e) => setColor(e.target.value)}
           />
