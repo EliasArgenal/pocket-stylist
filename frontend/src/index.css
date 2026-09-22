@@ -312,28 +312,6 @@ main {
   padding: 1.1rem 1.25rem 1.25rem;
 }
 
-.outfit-card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.9rem;
-}
-
-.outfit-badge {
-  font-family: var(--font-display);
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--color-accent-ink);
-  background: #f3e9cf;
-  border-radius: 999px;
-  padding: 0.25rem 0.75rem;
-}
-
-.outfit-weather {
-  font-size: 0.82rem;
-  color: var(--color-ink-soft);
-}
-
 .outfit-items {
   display: flex;
   gap: 0.9rem;
@@ -354,6 +332,11 @@ main {
   aspect-ratio: 1;
   border-radius: 4px;
   border: 1px solid var(--color-border);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface);
 }
 
 .outfit-item-label {
@@ -366,6 +349,7 @@ main {
 
 .outfit-card-footer {
   display: flex;
+  align-items: center;
   gap: 0.6rem;
   border-top: 1px solid var(--color-border);
   padding-top: 0.85rem;
@@ -378,6 +362,24 @@ main {
   border: 1px solid var(--color-border);
   border-radius: 4px;
   background: var(--color-bg);
+  cursor: pointer;
+}
+
+.outfit-feedback-btn:disabled {
   cursor: not-allowed;
   opacity: 0.6;
+}
+
+.outfit-feedback-btn-active {
+  border-color: var(--color-accent);
+  background: #f3e9cf;
+}
+
+.outfit-feedback-note {
+  font-size: 0.82rem;
+  color: var(--color-ink-soft);
+}
+
+.outfit-feedback-note-error {
+  color: #a4302f;
 }
