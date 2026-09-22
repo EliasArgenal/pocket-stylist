@@ -1,3 +1,7 @@
-# TODO (Elias): register OutfitViewSet with a router once views.py is
-# filled in.
-urlpatterns = []
+from rest_framework.routers import DefaultRouter
+from .views import OutfitViewSet
+
+router = DefaultRouter()
+router.register(r"", OutfitViewSet, basename="outfit")
+
+urlpatterns = router.urls
