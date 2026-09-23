@@ -1,2 +1,9 @@
-# TODO (Elias): OutfitSerializer (DRF ModelSerializer) once the model
-# above is defined.
+from rest_framework import serializers
+from .models import Outfit
+
+
+class OutfitSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Outfit
+        fields = ["id", "owner", "items", "occasion", "weather_context", "rating", "feedback", "created_at"]
+        read_only_fields = ["id", "owner", "created_at"]

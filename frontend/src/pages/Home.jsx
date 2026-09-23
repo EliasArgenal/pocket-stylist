@@ -91,7 +91,7 @@ export default function Home() {
       {status === "error" && (
         <p className="closet-status closet-status-error">
           Couldn't load your closet. Make sure the backend is running and
-          you're logged in.
+          VITE_API_TOKEN is set (see src/api/client.js).
         </p>
       )}
 
