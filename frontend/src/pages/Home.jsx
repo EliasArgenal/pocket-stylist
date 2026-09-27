@@ -3,6 +3,7 @@
 // /api/closet/items/ via apiClient once the backend endpoint exists.
 
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import apiClient from "../api/client";
 
 function capitalize(str) {
@@ -97,7 +98,14 @@ export default function Home() {
 
       {status === "ready" && items.length === 0 && (
         <div className="closet-empty">
-          <p>No items yet. Upload your first piece to get started.</p>
+          <p className="closet-empty-title">Your closet is empty</p>
+          <p className="closet-empty-text">
+            Add your first piece and we'll take care of background removal
+            and tagging for you.
+          </p>
+          <Link to="/upload" className="closet-empty-cta">
+            Upload your first item
+          </Link>
         </div>
       )}
 
