@@ -87,6 +87,7 @@ export default function Upload() {
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={handleFileChange}
+              disabled={submitting}
             />
           </div>
           {file && <p className="upload-filename">{file.name}</p>}
@@ -98,6 +99,7 @@ export default function Upload() {
             id="upload-category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
+            disabled={submitting}
           >
             <option value="" disabled>
               Select a category
@@ -118,12 +120,21 @@ export default function Upload() {
             placeholder="e.g. Navy — leave blank to auto-detect"
             value={color}
             onChange={(e) => setColor(e.target.value)}
+            disabled={submitting}
           />
         </div>
 
         <button type="submit" className="upload-submit" disabled={submitting}>
           {submitting ? "Adding…" : "Add to Closet"}
         </button>
+
+        {submitting && (
+          <div className="upload-progress" role="status" aria-live="polite">
+            <span className="upload-spinner" aria-hidden="true" />
+            <span>Uploading and tagging your photo — this can take a few seconds…</span>
+          </div>
+        )}
+
         {submitError && <p className="upload-note upload-note-error">{submitError}</p>}
       </form>
     </div>
