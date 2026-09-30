@@ -9,6 +9,7 @@ TOP + one BOTTOM + one SHOES, with OUTERWEAR optional.
 import itertools
 
 from closet.models import ClothingItem
+from .colors import outfit_colors_ok
 
 
 def suggest_outfits(user, occasion=None, limit=5):
@@ -34,6 +35,10 @@ def suggest_outfits(user, occasion=None, limit=5):
         outfit_items = [top, bottom, shoe]
         if jacket is not None:
             outfit_items.append(jacket)
+
+        if not outfit_colors_ok(outfit_items):
+            continue  # colors clash, skip this combo
+
         candidates.append(outfit_items)
         if len(candidates) >= limit:
             return candidates
