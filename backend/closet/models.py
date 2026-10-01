@@ -37,3 +37,14 @@ class ClothingItem(models.Model):
 
     def __str__(self):
         return f"{self.get_category_display()} – {self.color} ({self.owner})"
+
+    def save(self, *args, **kwargs):
+        if self.color:
+            self.color = self.color.strip().lower()
+        if self.pattern:
+            self.pattern = self.pattern.strip().lower()
+        if self.brand:
+            self.brand = self.brand.strip()
+        if self.notes:
+            self.notes = self.notes.strip()
+        super().save(*args, **kwargs)

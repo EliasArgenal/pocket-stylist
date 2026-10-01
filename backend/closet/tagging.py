@@ -14,6 +14,39 @@ Flow:
     pip install torch --index-url https://download.pytorch.org/whl/cpu
     pip install "rembg[cpu]" pillow transformers
 
+# Tagging Output Contract
+
+The auto-tagging pipeline (closet/tagging.py) guarantees the following
+values. Matching logic should assume ONLY these values ever appear.
+
+## Category
+Uppercase, one of:
+  TOP, BOTTOM, SHOES, OUTERWEAR, ACCESSORY
+
+## Color
+Lowercase, single word, one of:
+  black, white, gray, beige, brown, red, orange,
+  yellow, green, blue, navy, purple, pink
+Empty string ("") means: not yet processed or unknown.
+
+## Pattern
+Lowercase, one of:
+  striped, plaid, checkered, floral, polka dot,
+  animal print, geometric
+Empty string ("") means: solid (no pattern) OR not yet processed.
+
+## Brand
+Free text, or "" if not recorded. The pipeline does NOT predict
+brand — it's manual entry only.
+
+## Rules for matching logic
+- Compare case-sensitively against these exact strings.
+- Do NOT handle synonyms (navy ≠ dark blue, gray ≠ grey).
+  If you need aliases, define them explicitly on your side.
+- Treat "" as a distinct sentinel value, not as null.
+- If you see any value not in this list, treat it as invalid and
+  either skip the item or normalize it defensively.
+
 
 """
 
