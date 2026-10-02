@@ -124,9 +124,7 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:8000",
 ]
 
-# ---- Weather lookup (outfits/weather.py) ----
-# Fallback coordinates used until outfit suggestions pull a real per-user
-# location. Defaults to McAllen, TX.
-DEFAULT_WEATHER_LAT = float(os.getenv("DEFAULT_WEATHER_LAT", "26.2034"))
-DEFAULT_WEATHER_LON = float(os.getenv("DEFAULT_WEATHER_LON", "-98.2300"))
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://.*\.app\.github\.dev$",
+]
 

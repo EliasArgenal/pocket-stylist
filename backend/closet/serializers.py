@@ -6,6 +6,12 @@ class ClothingItemSerializer(serializers.ModelSerializer):
         source="get_category_display",
         read_only=True,
     )
+    MAX_IMAGE_BYTES = 10 * 1024 * 1024 #created a way to validate types of images allowed so 10MB, JPEG, PNG, and WebP
+    ALLOWED_CONTENT_TYPES = {
+        "image/jpeg": "JPEG",
+        "image/png":  "PNG",
+        "image/webp": "WebP",
+    }
 
     image_url = serializers.SerializerMethodField()
     processed_image_url = serializers.SerializerMethodField()
@@ -74,3 +80,47 @@ class ClothingItemSerializer(serializers.ModelSerializer):
         if request and request.user.is_authenticated:
             validated_data["owner"] = request.user
         return super().create(validated_data)
+
+    def to_internal_value(self, data): #Checks whether or not the image is over 10MB, if it is it gives an error
+        image = data.get("image") if hasattr(data, "get") else None
+        if image is not None and hasattr(image, "size"):
+            if image.size > self.MAX_IMAGE_BYTES:
+                limit_mb = self.MAX_IMAGE_BYTES // (1024 * 1024)
+                actual_mb = round(image.size / (1024 * 1024), 1)
+                raise serializers.ValidationError({
+                    "image": [
+                        f"Image is too large ({actual_mb} MB). Maximum is {limit_mb} MB."
+                    ]
+                })
+        return super().to_internal_value(data)
+
+    def validate_image(self, value):
+        if value.size > self.MAX_IMAGE_BYTES:
+            limit_mb = self.MAX_IMAGE_BYTES // (1024 * 1024)
+            actual_mb = round(value.size / (1024 * 1024), 1)
+            raise serializers.ValidationError(
+                f"Image is too large ({actual_mb} MB). Maximum is {limit_mb} MB."
+            )
+
+        content_type = getattr(value, "content_type", None)
+        if content_type and content_type not in self.ALLOWED_CONTENT_TYPES:
+            allowed = ", ".join(sorted(self.ALLOWED_CONTENT_TYPES.values()))
+            raise serializers.ValidationError(
+                f"Unsupported file type: {content_type}. "
+                f"Allowed types: {allowed}."
+            )
+
+         # 3. Sanity check — is it actually a decodable image?
+        try:
+            from PIL import Image
+            value.seek(0)
+            img = Image.open(value)
+            img.verify()          # raises if the file isn't a real image
+            value.seek(0)         # reset cursor for the storage backend
+        except Exception:
+            raise serializers.ValidationError(
+                "The uploaded file is not a valid image. "
+                "Please upload a JPEG, PNG, or WebP."
+            ) #It will not show as an error message for now due to the DRF's built in message is prioritised but we can get this running later
+
+        return value
