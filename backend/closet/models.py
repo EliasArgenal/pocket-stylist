@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 
 class ClothingItem(models.Model):
@@ -8,6 +9,16 @@ class ClothingItem(models.Model):
         SHOES = "SHOES", "Shoes"
         OUTERWEAR = "OUTERWEAR", "Outerwear"
         ACCESSORY = "ACCESSORY", "Accessory"
+
+    class Occasion(models.TextChoices):
+        CASUAL = "CASUAL", "Casual"
+        FORMAL = "FORMAL", "Formal"
+        ATHLETIC = "ATHLETIC", "Athletic"
+
+    class WeatherBand(models.TextChoices):
+        HOT = "HOT", "Hot"
+        MILD = "MILD", "Mild"
+        COLD = "COLD", "Cold"
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -30,6 +41,22 @@ class ClothingItem(models.Model):
     pattern = models.CharField(max_length=50, blank=True)
     brand = models.CharField(max_length=100, blank=True)
     notes = models.TextField(blank=True)
+    # An item can fit more than one occasion (e.g. a plain tee is both
+    # CASUAL and ATHLETIC), so these are arrays rather than a single choice.
+    # Blank list = not tagged yet; matching.py treats that as "fits anything"
+    # on that axis rather than excluding the item. Auto-filled by
+    # tagging.py's CLIP pipeline, same as color/pattern; retag_items backfills
+    # items tagged before these fields existed.
+    occasions = ArrayField(
+        models.CharField(max_length=10, choices=Occasion.choices),
+        default=list,
+        blank=True,
+    )
+    weather_bands = ArrayField(
+        models.CharField(max_length=10, choices=WeatherBand.choices),
+        default=list,
+        blank=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

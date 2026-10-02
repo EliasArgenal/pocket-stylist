@@ -6,3 +6,4 @@ python-dotenv==1.2.3
 Pillow==12.3.0
 rembg==2.0.84
 gunicorn==26.2.0
+requests==2.32.3
