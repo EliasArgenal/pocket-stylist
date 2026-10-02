@@ -20,6 +20,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",  # needed for ArrayField (closet.ClothingItem.occasions/weather_bands)
     "rest_framework",
     "rest_framework.authtoken",
     "corsheaders",
@@ -122,4 +123,10 @@ CORS_ALLOWED_ORIGINS = [
     "http://127.0.0.1:5173",
     "http://localhost:8000",
 ]
+
+# ---- Weather lookup (outfits/weather.py) ----
+# Fallback coordinates used until outfit suggestions pull a real per-user
+# location. Defaults to McAllen, TX.
+DEFAULT_WEATHER_LAT = float(os.getenv("DEFAULT_WEATHER_LAT", "26.2034"))
+DEFAULT_WEATHER_LON = float(os.getenv("DEFAULT_WEATHER_LON", "-98.2300"))
 

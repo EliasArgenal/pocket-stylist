@@ -8,6 +8,10 @@ from .serializers import OutfitSerializer
 from .matching import suggest_outfits
 
 
+def _parse_bool(value: str | None) -> bool:
+    return (value or "").strip().lower() in ("1", "true", "yes", "on")
+
+
 class OutfitViewSet(viewsets.ModelViewSet):
     """
     list:    GET  /api/outfits/
@@ -26,7 +30,20 @@ class OutfitViewSet(viewsets.ModelViewSet):
     @action(detail=False, methods=["get"])
     def suggest(self, request):
         occasion = request.query_params.get("occasion")
-        candidates = suggest_outfits(request.user, occasion=occasion)
+        # "Factor in today's weather" toggle -- off by default, so
+        # suggestions include every occasion-matching combo regardless of
+        # weather unless the user turns this on.
+        factor_weather = _parse_bool(request.query_params.get("factor_weather"))
+        # Optional override, e.g. ?weather=COLD -- mainly for testing/demo
+        # without depending on the real current temperature. Only applies
+        # when factor_weather is on.
+        weather_band = request.query_params.get("weather")
+        candidates = suggest_outfits(
+            request.user,
+            occasion=occasion,
+            weather_band=weather_band,
+            factor_weather=factor_weather,
+        )
         data = [
             ClothingItemSerializer(outfit_items, many=True, context={"request": request}).data
             for outfit_items in candidates

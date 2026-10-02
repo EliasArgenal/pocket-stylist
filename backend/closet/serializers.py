@@ -25,6 +25,8 @@ class ClothingItemSerializer(serializers.ModelSerializer):
             "pattern",
             "brand",
             "notes",
+            "occasions",
+            "weather_bands",
             "created_at",
         ]
         read_only_fields = [
