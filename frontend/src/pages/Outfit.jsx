@@ -120,6 +120,10 @@ export default function Outfit() {
     <div>
       <div className="outfit-header">
         <h1>Suggested Outfits</h1>
+        <p className="outfit-subtitle">
+          Picked automatically for color harmony — not just every possible
+          combo.
+        </p>
       </div>
 
       {status === "loading" && <p className="closet-status">Finding outfits…</p>}
@@ -133,9 +137,11 @@ export default function Outfit() {
 
       {status === "ready" && suggestions.length === 0 && (
         <div className="closet-empty">
-          <p>
-            No suggestions yet — add at least one top, one bottom, and a pair
-            of shoes to your closet to get outfit ideas.
+          <p className="closet-empty-title">No outfit suggestions yet</p>
+          <p className="closet-empty-text">
+            Either your closet is missing a top, bottom, or pair of shoes, or
+            none of your current pieces are a confident color match yet. Add
+            a few more items and check back.
           </p>
         </div>
       )}

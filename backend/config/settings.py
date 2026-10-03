@@ -20,6 +20,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",  # needed for ArrayField (closet.ClothingItem.occasions/weather_bands)
     "rest_framework",
     "rest_framework.authtoken",
     "corsheaders",

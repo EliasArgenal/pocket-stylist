@@ -1,29 +1,82 @@
 """
 Outfit matching logic.
 
-Sprint 1: naive version - no compatibility scoring yet. Groups the user's
-ClothingItems by category and generates every valid combination of one
-TOP + one BOTTOM + one SHOES, with OUTERWEAR optional.
+Sprint 1: naive version - groups the user's ClothingItems by category and
+generates every valid combination of one TOP + one BOTTOM + one SHOES,
+with OUTERWEAR optional.
+
+Sprint 2: added color-compatibility filtering (colors.py), and
+occasion/weather context filtering (this file). By default this generates
+every color-compatible combo (optionally narrowed by occasion); weather
+filtering only kicks in when explicitly asked for (factor_weather=True),
+matching the UI: an occasion picker that's always applied, plus a
+"Factor in today's weather" on/off toggle.
 """
 
 import itertools
 
 from closet.models import ClothingItem
 from .colors import outfit_colors_ok
+from .weather import get_current_weather_band
 
 
-def suggest_outfits(user, occasion=None, limit=5):
+def _item_fits_context(item, occasion, weather_band) -> bool:
+    """
+    True if `item` works for the requested occasion/weather.
+
+    An item with an empty occasions/weather_bands list hasn't been tagged
+    for that axis yet (closet items tagged before these fields existed, or
+    not yet retagged -- see closet/management/commands/retag_items.py), so
+    it's treated as "fits anything" on that axis rather than excluded.
+    Once retagged, it'll actually be filtered like everything else.
+    """
+    if occasion and item.occasions and occasion not in item.occasions:
+        return False
+    if weather_band and item.weather_bands and weather_band not in item.weather_bands:
+        return False
+    return True
+
+
+def suggest_outfits(user, occasion=None, weather_band=None, factor_weather=False, limit=5):
     """
     Return up to `limit` candidate outfits for `user`. Each outfit is a
     list of ClothingItem instances (one TOP, one BOTTOM, one SHOES, and
     optionally one OUTERWEAR).
+
+    `occasion` -- one of ClothingItem.Occasion (CASUAL/FORMAL/ATHLETIC), or
+    None to not filter by occasion. Always applied when given.
+
+    `factor_weather` -- the "Factor in today's weather" toggle. False
+    (default): weather is ignored entirely, every occasion-matching combo
+    is a candidate. True: the live current weather is looked up (see
+    weather.py) and items that don't fit it are excluded, same as
+    occasion.
+
+    `weather_band` -- explicit override (one of ClothingItem.WeatherBand),
+    mainly for testing without depending on the real current temperature.
+    Only has an effect when factor_weather=True; if factor_weather=True and
+    weather_band isn't given, the live weather is looked up automatically.
     """
+    if not factor_weather:
+        weather_band = None
+    elif weather_band is None:
+        weather_band = get_current_weather_band()
+        # get_current_weather_band() returns None if the lookup failed --
+        # that's fine, it just means no weather filtering is applied below.
+
     items = ClothingItem.objects.filter(owner=user)
 
-    tops = list(items.filter(category=ClothingItem.Category.TOP))
-    bottoms = list(items.filter(category=ClothingItem.Category.BOTTOM))
-    shoes = list(items.filter(category=ClothingItem.Category.SHOES))
-    outerwear = list(items.filter(category=ClothingItem.Category.OUTERWEAR))
+    def matching_items(category):
+        return [
+            item
+            for item in items.filter(category=category)
+            if _item_fits_context(item, occasion, weather_band)
+        ]
+
+    tops = matching_items(ClothingItem.Category.TOP)
+    bottoms = matching_items(ClothingItem.Category.BOTTOM)
+    shoes = matching_items(ClothingItem.Category.SHOES)
+    outerwear = matching_items(ClothingItem.Category.OUTERWEAR)
 
     if not tops or not bottoms or not shoes:
         return []  # can't build a full outfit without one of each required piece

@@ -4,7 +4,8 @@ Auto-tagging pipeline for uploaded clothing photos.
 Flow: 
    upload image
         -> remove_background()   -> RGBA PNG with transparent background
-        -> classify_attributes() -> dict of {category, color, pattern, brand}
+        -> classify_attributes() -> dict of {category, color, pattern, brand,
+                                              occasions, weather_bands}
         -> tag_clothing_item()   -> writes results back to the model
 
   Current model for classifying attributes is still being determined,
@@ -108,6 +109,24 @@ _PATTERN_LABELS = [
     "floral", "polka dot", "animal print", "geometric",
 ]
 
+# Occasion/weather are multi-label (a plain tee is both CASUAL and ATHLETIC),
+# unlike category/color/pattern above which are single-best-match. Each
+# label is scored independently against a generic baseline rather than
+# competing against each other -- see _multi_label_zero_shot().
+_OCCASION_PROMPTS = {
+    "CASUAL": "a photo of casual, everyday clothing",
+    "FORMAL": "a photo of formal, dressy clothing",
+    "ATHLETIC": "a photo of athletic or workout clothing",
+}
+
+_WEATHER_PROMPTS = {
+    "HOT": "a photo of lightweight clothing worn in hot weather",
+    "MILD": "a photo of clothing worn in mild, temperate weather",
+    "COLD": "a photo of warm, heavy clothing worn in cold weather",
+}
+
+_GENERIC_BASELINE_PROMPT = "a photo of a piece of clothing"
+
 _CLIP_CACHE: tuple | None = None
 
 
@@ -149,10 +168,52 @@ def _zero_shot(image: Image.Image, prompts: list[str]) -> int:
     return int(probs.argmax())
 
 
+def _multi_label_zero_shot(
+    image: Image.Image,
+    label_prompts: dict[str, str],
+    margin: float = 0.01,
+) -> list[str]:
+    """
+    Keep labels whose CLIP cosine similarity exceeds the generic
+    baseline by at least `margin`.
+
+    Raw absolute similarity doesn't work: every clothing-related prompt
+    scores 0.22-0.30 on every clothing image, so an absolute threshold
+    either tags nothing or tags everything. Comparing against a generic
+    clothing baseline isolates the signal: how much MORE this image looks
+    like "formal clothing" than like generic clothing.
+
+    `margin` is a starting point; tune it against real photos.
+    """
+    model, processor, torch = _load_clip()
+    labels = list(label_prompts.keys())
+    prompts = list(label_prompts.values())
+
+    all_prompts = prompts + [_GENERIC_BASELINE_PROMPT]
+    inputs = processor(
+        text=all_prompts,
+        images=image.convert("RGB"),
+        return_tensors="pt",
+        padding=True,
+    )
+    with torch.no_grad():
+        outputs = model(**inputs)
+
+    sims = (outputs.logits_per_image[0] / 100).tolist()
+    baseline_sim = sims[-1]
+    label_sims = sims[:-1]
+
+    return [
+        label
+        for label, sim in zip(labels, label_sims)
+        if sim - baseline_sim >= margin
+    ]
+
+
 def classify_attributes(image: Image.Image) -> dict[str, Any]:
     """
-    Predict category / color / pattern from an image.
-    `image` should be the RGBA output of remove_background().
+    Predict category / color / pattern / occasions / weather_bands from an
+    image. `image` should be the RGBA output of remove_background().
     `brand` is returned as None — needs a fine-tuned model (see notes).
     """
 
@@ -168,11 +229,16 @@ def classify_attributes(image: Image.Image) -> dict[str, Any]:
     pattern_prompts = [f"a garment with a {p} pattern" for p in _PATTERN_LABELS]
     pattern = _PATTERN_LABELS[_zero_shot(image, pattern_prompts)]
 
+    occasions = _multi_label_zero_shot(image, _OCCASION_PROMPTS)
+    weather_bands = _multi_label_zero_shot(image, _WEATHER_PROMPTS)
+
     return {
         "category": category,
         "color": color,
         "pattern": "" if pattern == "solid" else pattern,
         "brand": None,
+        "occasions": occasions,
+        "weather_bands": weather_bands,
     }
 
  #3 Tagging clothed item 
@@ -209,6 +275,10 @@ def tag_clothing_item(clothing_item) -> None:
             clothing_item.pattern = attrs["pattern"]
         if not clothing_item.brand and attrs.get("brand"):
             clothing_item.brand = attrs["brand"]
+        if not clothing_item.occasions and attrs.get("occasions"):
+            clothing_item.occasions = attrs["occasions"]
+        if not clothing_item.weather_bands and attrs.get("weather_bands"):
+            clothing_item.weather_bands = attrs["weather_bands"]
 
         clothing_item.save()
         logger.info("Tagged ClothingItem %s: %s", clothing_item.pk, attrs)
