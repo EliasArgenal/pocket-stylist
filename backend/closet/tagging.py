@@ -15,6 +15,39 @@ Flow:
     pip install torch --index-url https://download.pytorch.org/whl/cpu
     pip install "rembg[cpu]" pillow transformers
 
+# Tagging Output Contract
+
+The auto-tagging pipeline (closet/tagging.py) guarantees the following
+values. Matching logic should assume ONLY these values ever appear.
+
+## Category
+Uppercase, one of:
+  TOP, BOTTOM, SHOES, OUTERWEAR, ACCESSORY
+
+## Color
+Lowercase, single word, one of:
+  black, white, gray, beige, brown, red, orange,
+  yellow, green, blue, navy, purple, pink
+Empty string ("") means: not yet processed or unknown.
+
+## Pattern
+Lowercase, one of:
+  striped, plaid, checkered, floral, polka dot,
+  animal print, geometric
+Empty string ("") means: solid (no pattern) OR not yet processed.
+
+## Brand
+Free text, or "" if not recorded. The pipeline does NOT predict
+brand — it's manual entry only.
+
+## Rules for matching logic
+- Compare case-sensitively against these exact strings.
+- Do NOT handle synonyms (navy ≠ dark blue, gray ≠ grey).
+  If you need aliases, define them explicitly on your side.
+- Treat "" as a distinct sentinel value, not as null.
+- If you see any value not in this list, treat it as invalid and
+  either skip the item or normalize it defensively.
+
 
 """
 
@@ -138,32 +171,43 @@ def _zero_shot(image: Image.Image, prompts: list[str]) -> int:
 def _multi_label_zero_shot(
     image: Image.Image,
     label_prompts: dict[str, str],
-    threshold: float = 0.5,
+    margin: float = 0.01,
 ) -> list[str]:
     """
-    Like `_zero_shot`, but for labels that aren't mutually exclusive --
-    e.g. an item can be both CASUAL and ATHLETIC. Each label is scored in
-    its own two-way contest against a generic baseline prompt (not against
-    the other labels), and every label that beats the baseline is kept.
+    Keep labels whose CLIP cosine similarity exceeds the generic
+    baseline by at least `margin`.
 
-    `threshold` is a starting point, not a tuned constant -- adjust based
-    on how over/under-tagged real items come out in practice.
+    Raw absolute similarity doesn't work: every clothing-related prompt
+    scores 0.22-0.30 on every clothing image, so an absolute threshold
+    either tags nothing or tags everything. Comparing against a generic
+    clothing baseline isolates the signal: how much MORE this image looks
+    like "formal clothing" than like generic clothing.
+
+    `margin` is a starting point; tune it against real photos.
     """
     model, processor, torch = _load_clip()
-    matched = []
-    for label, prompt in label_prompts.items():
-        inputs = processor(
-            text=[prompt, _GENERIC_BASELINE_PROMPT],
-            images=image.convert("RGB"),
-            return_tensors="pt",
-            padding=True,
-        )
-        with torch.no_grad():
-            outputs = model(**inputs)
-        probs = outputs.logits_per_image.softmax(dim=1)[0]
-        if float(probs[0]) >= threshold:
-            matched.append(label)
-    return matched
+    labels = list(label_prompts.keys())
+    prompts = list(label_prompts.values())
+
+    all_prompts = prompts + [_GENERIC_BASELINE_PROMPT]
+    inputs = processor(
+        text=all_prompts,
+        images=image.convert("RGB"),
+        return_tensors="pt",
+        padding=True,
+    )
+    with torch.no_grad():
+        outputs = model(**inputs)
+
+    sims = (outputs.logits_per_image[0] / 100).tolist()
+    baseline_sim = sims[-1]
+    label_sims = sims[:-1]
+
+    return [
+        label
+        for label, sim in zip(labels, label_sims)
+        if sim - baseline_sim >= margin
+    ]
 
 
 def classify_attributes(image: Image.Image) -> dict[str, Any]:

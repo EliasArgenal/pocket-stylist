@@ -44,6 +44,8 @@ class ClothingItemSerializer(serializers.ModelSerializer):
             "category_display",      
             "created_at",
         ]
+    
+
 
     def get_image_url(self, obj):
         if not obj.image:
@@ -58,21 +60,6 @@ class ClothingItemSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         url = obj.processed_image.url
         return request.build_absolute_uri(url) if request else url
-
-    def validate_image(self, value):
-
-        max_bytes = 10 * 1024 * 1024
-        if value.size > max_bytes:
-            raise serializers.ValidationError("Image must be under 10 MB.")
-
-        allowed = {"image/jpeg", "image/png", "image/webp"}
-        content_type = getattr(value, "content_type", None)
-        if content_type and content_type not in allowed:
-            raise serializers.ValidationError(
-                f"Unsupported image type: {content_type}. "
-                f"Allowed: {', '.join(sorted(allowed))}."
-            )
-        return value
 
     def create(self, validated_data):
 
