@@ -5,6 +5,13 @@
 import { useEffect, useState } from "react";
 import apiClient from "../api/client";
 
+const OCCASION_OPTIONS = [
+  { value: "", label: "Any occasion" },
+  { value: "CASUAL", label: "Casual" },
+  { value: "FORMAL", label: "Formal" },
+  { value: "ATHLETIC", label: "Athletic" },
+];
+
 function capitalize(str) {
   if (!str) return "";
   return str.charAt(0).toUpperCase() + str.slice(1);
@@ -73,15 +80,24 @@ function OutfitCard({ outfit, ratingState, onRate }) {
 }
 
 export default function Outfit() {
+  const [occasion, setOccasion] = useState(""); // "" = any
+  const [factorWeather, setFactorWeather] = useState(false);
+
   const [suggestions, setSuggestions] = useState([]);
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
   const [ratings, setRatings] = useState({}); // { [index]: { saving, saved, error } }
 
   useEffect(() => {
     let cancelled = false;
+    setStatus("loading");
+    setRatings({}); // suggestion indices are about to change under them
+
+    const params = {};
+    if (occasion) params.occasion = occasion;
+    if (factorWeather) params.factor_weather = "true";
 
     apiClient
-      .get("/outfits/suggest/")
+      .get("/outfits/suggest/", { params })
       .then((res) => {
         if (cancelled) return;
         setSuggestions(Array.isArray(res.data) ? res.data : []);
@@ -95,7 +111,7 @@ export default function Outfit() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [occasion, factorWeather]);
 
   async function handleRate(index, rating) {
     const outfit = suggestions[index];
@@ -126,6 +142,33 @@ export default function Outfit() {
         </p>
       </div>
 
+      <div className="outfit-controls">
+        <div className="outfit-field">
+          <label htmlFor="outfit-occasion">Occasion</label>
+          <select
+            id="outfit-occasion"
+            value={occasion}
+            onChange={(e) => setOccasion(e.target.value)}
+          >
+            {OCCASION_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <label className="outfit-toggle">
+          <input
+            type="checkbox"
+            checked={factorWeather}
+            onChange={(e) => setFactorWeather(e.target.checked)}
+          />
+          <span className="outfit-toggle-track" aria-hidden="true" />
+          Factor in today's weather
+        </label>
+      </div>
+
       {status === "loading" && <p className="closet-status">Finding outfits…</p>}
 
       {status === "error" && (
@@ -139,9 +182,10 @@ export default function Outfit() {
         <div className="closet-empty">
           <p className="closet-empty-title">No outfit suggestions yet</p>
           <p className="closet-empty-text">
-            Either your closet is missing a top, bottom, or pair of shoes, or
-            none of your current pieces are a confident color match yet. Add
-            a few more items and check back.
+            Either your closet is missing a top, bottom, or pair of shoes,
+            none of your current pieces are a confident color match yet, or
+            nothing fits the occasion/weather filters above — try loosening
+            them.
           </p>
         </div>
       )}

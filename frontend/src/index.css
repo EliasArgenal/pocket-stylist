@@ -277,6 +277,15 @@ main {
   font-style: normal;
   font-weight: 500;
 }
+
+.upload-error-list {
+  list-style: none;
+  margin: -0.6rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
 /* ---- Outfit suggestion screen ---- */
 
 .outfit-header {
@@ -382,4 +391,82 @@ main {
 
 .outfit-feedback-note-error {
   color: #a4302f;
+}
+/* ---- Outfit occasion/weather controls ---- */
+
+.outfit-controls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin-bottom: 1.75rem;
+}
+
+.outfit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.outfit-field label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.outfit-field select {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.outfit-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+  color: var(--color-ink);
+  cursor: pointer;
+  padding-bottom: 0.5rem;
+}
+
+.outfit-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.outfit-toggle-track {
+  width: 36px;
+  height: 20px;
+  flex-shrink: 0;
+  background: var(--color-border);
+  border-radius: 999px;
+  position: relative;
+  transition: background 0.15s;
+}
+
+.outfit-toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.15s;
+}
+
+.outfit-toggle input:checked + .outfit-toggle-track {
+  background: var(--color-accent);
+}
+
+.outfit-toggle input:checked + .outfit-toggle-track::after {
+  transform: translateX(16px);
 }

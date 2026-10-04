@@ -6,6 +6,23 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import apiClient from "../api/client";
 
+function capitalize(str) {
+  if (!str) return "";
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+// Turns DRF's { field: [msg, ...], ... } error shape into a flat list
+// of "Field: message" strings. Not tied to any specific field or
+// message text — works for whatever the serializer sends.
+function extractFieldErrors(data) {
+  if (!data || typeof data !== "object") return [];
+  return Object.entries(data).flatMap(([field, messages]) => {
+    const list = Array.isArray(messages) ? messages : [messages];
+    const label = capitalize(field);
+    return list.map((msg) => `${label}: ${msg}`);
+  });
+}
+
 const CATEGORY_OPTIONS = [
   { value: "TOP", label: "Top" },
   { value: "BOTTOM", label: "Bottom" },
@@ -21,7 +38,7 @@ export default function Upload() {
   const [category, setCategory] = useState("");
   const [color, setColor] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState(null);
+  const [submitErrors, setSubmitErrors] = useState([]); // array of display strings
 
   function handleFileChange(e) {
     const selected = e.target.files?.[0] ?? null;
@@ -33,10 +50,10 @@ export default function Upload() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setSubmitError(null);
+    setSubmitErrors([]);
 
     if (!file || !category) {
-      setSubmitError("Photo and category are required.");
+      setSubmitErrors(["Photo and category are required."]);
       return;
     }
 
@@ -53,11 +70,19 @@ export default function Upload() {
       navigate("/");
     } catch (err) {
       console.error("Failed to add closet item:", err);
-      setSubmitError(
-        err.response?.status === 401
-          ? "Not authenticated — set VITE_API_TOKEN in your .env (see src/api/client.js)."
-          : "Something went wrong adding this item. Check the console for details."
-      );
+
+      if (err.response?.status === 401) {
+        setSubmitErrors([
+          "Not authenticated — set VITE_API_TOKEN in your .env (see src/api/client.js).",
+        ]);
+      } else if (err.response?.status === 400) {
+        const messages = extractFieldErrors(err.response.data);
+        setSubmitErrors(
+          messages.length > 0 ? messages : ["Something went wrong adding this item."]
+        );
+      } else {
+        setSubmitErrors(["Something went wrong adding this item. Check the console for details."]);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -135,7 +160,15 @@ export default function Upload() {
           </div>
         )}
 
-        {submitError && <p className="upload-note upload-note-error">{submitError}</p>}
+        {submitErrors.length > 0 && (
+          <ul className="upload-error-list" role="alert">
+            {submitErrors.map((msg, i) => (
+              <li key={i} className="upload-note upload-note-error">
+                {msg}
+              </li>
+            ))}
+          </ul>
+        )}
       </form>
     </div>
   );
