@@ -75,3 +75,10 @@ class ClothingItem(models.Model):
         if self.notes:
             self.notes = self.notes.strip()
         super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        for field_name in ("image", "processed_image"):
+            f = getattr(self, field_name)
+            if f:
+                f.storage.delete(f.name)
+        super().delete(*args, **kwargs)

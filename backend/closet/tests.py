@@ -1,0 +1,47 @@
+from django.test import TestCase
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from rest_framework.test import APIClient
+from rest_framework.authtoken.models import Token
+
+from .models import ClothingItem
+
+
+class DeleteClothingItemTest(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.owner = User.objects.create_user('owner', 'o@t.com', 'pass')
+        self.other = User.objects.create_user('other', 'x@t.com', 'pass')
+
+        self.image = SimpleUploadedFile(
+            "test.jpg",
+            b"\xff\xd8\xff\xe0" + b"\x00" * 100,
+            content_type="image/jpeg",
+        )
+        self.item = ClothingItem.objects.create(
+            owner=self.owner, category="TOP", color="white",
+        )
+        self.item.image.save("test.jpg", self.image, save=True)
+
+        self.client = APIClient()
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=self.owner).key}"
+        )
+
+    def test_delete_removes_row_and_file(self):
+        file_name = self.item.image.name
+        self.assertTrue(self.item.image.storage.exists(file_name))
+
+        res = self.client.delete(f"/api/closet/items/{self.item.id}/")
+
+        self.assertEqual(res.status_code, 204)
+        self.assertFalse(ClothingItem.objects.filter(id=self.item.id).exists())
+        self.assertFalse(self.item.image.storage.exists(file_name))
+
+    def test_other_user_cannot_delete(self):
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=self.other).key}"
+        )
+        res = self.client.delete(f"/api/closet/items/{self.item.id}/")
+        self.assertEqual(res.status_code, 404)
+        self.assertTrue(ClothingItem.objects.filter(id=self.item.id).exists())
