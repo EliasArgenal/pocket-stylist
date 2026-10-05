@@ -23,6 +23,9 @@ class Outfit(models.Model):
         ClothingItem,
         related_name="outfits",
     )
+    # Optional user-given label (e.g. "Dinner with the in-laws"). Blank means
+    # unnamed -- the frontend shows its own fallback label in that case.
+    name = models.CharField(max_length=100, blank=True)
     occasion = models.CharField(
         max_length=10,
         choices=Occasion.choices,
