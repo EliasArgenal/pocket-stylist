@@ -1,4 +1,4 @@
-from rest_framework import viewsets, permissions
+from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -15,17 +15,35 @@ def _parse_bool(value: str | None) -> bool:
 class OutfitViewSet(viewsets.ModelViewSet):
     """
     list:    GET  /api/outfits/
-    create:  POST /api/outfits/
+    list:    GET  /api/outfits/?rating=UP  (optional rating filter)
+    create:  POST /api/outfits/           (response includes prompt_removal)
+    destroy: DELETE /api/outfits/<id>/
     suggest: GET  /api/outfits/suggest/   (candidates only, nothing saved)
     """
     serializer_class = OutfitSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Outfit.objects.filter(owner=self.request.user)
+        qs = Outfit.objects.filter(owner=self.request.user).prefetch_related("items")
+        # Optional ?rating=UP|DOWN, e.g. the Saved Outfits page uses ?rating=UP.
+        rating = self.request.query_params.get("rating")
+        if rating:
+            qs = qs.filter(rating=rating.upper())
+        return qs
 
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)
+
+    def create(self, request, *args, **kwargs):
+        # Same as the default create, plus a `prompt_removal` flag: true when
+        # the outfit was just rated thumbs down, so the UI knows to ask
+        # "remove this outfit?" (confirming = DELETE /api/outfits/<id>/).
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer)
+        data = dict(serializer.data)
+        data["prompt_removal"] = serializer.instance.rating == Outfit.Rating.DOWN
+        return Response(data, status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=["get"])
     def suggest(self, request):

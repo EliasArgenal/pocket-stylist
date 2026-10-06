@@ -17,7 +17,13 @@ import itertools
 
 from closet.models import ClothingItem
 from .colors import outfit_colors_ok
+from .models import Outfit
 from .weather import get_current_weather_band
+
+
+# Upper bound on combos built before ranking, so a huge closet can't blow up
+# the product loop. Feedback ranking only reorders within this pool.
+MAX_CANDIDATES = 500
 
 
 def _item_fits_context(item, occasion, weather_band) -> bool:
@@ -35,6 +41,25 @@ def _item_fits_context(item, occasion, weather_band) -> bool:
     if weather_band and item.weather_bands and weather_band not in item.weather_bands:
         return False
     return True
+
+
+def _feedback_ranks(user) -> dict:
+    """
+    Map each exact item combination the user has rated to a sort rank:
+    0 = thumbs up (show first), 2 = thumbs down (show last). Combos with no
+    rating aren't in the map and get rank 1 (middle) at the call site.
+
+    If the same combo was rated more than once, the most recent rating wins
+    (Outfit is ordered newest-first, so the first one seen is the latest).
+    """
+    ranks = {}
+    rated = Outfit.objects.filter(owner=user).exclude(rating="").prefetch_related("items")
+    for outfit in rated:
+        key = frozenset(item.id for item in outfit.items.all())
+        if key in ranks:
+            continue
+        ranks[key] = 0 if outfit.rating == Outfit.Rating.UP else 2
+    return ranks
 
 
 def suggest_outfits(user, occasion=None, weather_band=None, factor_weather=False, limit=5):
@@ -56,6 +81,9 @@ def suggest_outfits(user, occasion=None, weather_band=None, factor_weather=False
     mainly for testing without depending on the real current temperature.
     Only has an effect when factor_weather=True; if factor_weather=True and
     weather_band isn't given, the live weather is looked up automatically.
+
+    Thumbs up/down feedback: combos the user has liked are listed first,
+    unrated ones next, and disliked ones last (ranked lower, not hidden).
     """
     if not factor_weather:
         weather_band = None
@@ -93,7 +121,10 @@ def suggest_outfits(user, occasion=None, weather_band=None, factor_weather=False
             continue  # colors clash, skip this combo
 
         candidates.append(outfit_items)
-        if len(candidates) >= limit:
-            return candidates
+        if len(candidates) >= MAX_CANDIDATES:
+            break
 
-    return candidates
+    # Stable sort: within each feedback rank, original order is preserved.
+    ranks = _feedback_ranks(user)
+    candidates.sort(key=lambda o: ranks.get(frozenset(i.id for i in o), 1))
+    return candidates[:limit]
