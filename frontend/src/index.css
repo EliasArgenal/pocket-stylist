@@ -470,3 +470,78 @@ main {
 .outfit-toggle input:checked + .outfit-toggle-track::after {
   transform: translateX(16px);
 }
+
+/* ---- Closet category/color filters (client-side) ---- */
+
+.closet-filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.closet-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.closet-filter-field label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.closet-filter-field select,
+.closet-filter-field input[type="text"] {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  min-width: 160px;
+}
+
+.closet-filter-clear {
+  align-self: flex-end;
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-accent-ink);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.5rem 0;
+  text-decoration: underline;
+}
+
+.closet-empty-cta-button {
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* ---- Outfit naming (when saving a suggestion) ---- */
+
+.outfit-name-field {
+  margin-bottom: 0.9rem;
+}
+
+.outfit-name-field input[type="text"] {
+  width: 100%;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.outfit-name-field input[type="text"]:disabled {
+  color: var(--color-ink-soft);
+  cursor: not-allowed;
+}

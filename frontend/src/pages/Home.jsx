@@ -2,7 +2,7 @@
 // Should list the user's tagged clothing items — fetch from
 // /api/closet/items/ via apiClient once the backend endpoint exists.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import apiClient from "../api/client";
 
@@ -53,6 +53,8 @@ function ClosetCard({ item }) {
 export default function Home() {
   const [items, setItems] = useState([]);
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
+  const [categoryFilter, setCategoryFilter] = useState(""); // "" = all
+  const [colorFilter, setColorFilter] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -77,15 +79,85 @@ export default function Home() {
       cancelled = true;
     };
   }, []);
-  
+
+  // Distinct categories actually present in the closet, in first-seen
+  // order — [value, display label] pairs, sourced straight from
+  // whatever the server tagged each item with.
+  const categoryOptions = useMemo(() => {
+    const seen = new Map();
+    items.forEach((item) => {
+      if (item.category && !seen.has(item.category)) {
+        seen.set(item.category, item.category_display ?? item.category);
+      }
+    });
+    return Array.from(seen.entries());
+  }, [items]);
+
+  const filteredItems = useMemo(() => {
+    const colorQuery = colorFilter.trim().toLowerCase();
+    return items.filter((item) => {
+      const matchesCategory = !categoryFilter || item.category === categoryFilter;
+      const matchesColor = !colorQuery || (item.color ?? "").toLowerCase().includes(colorQuery);
+      return matchesCategory && matchesColor;
+    });
+  }, [items, categoryFilter, colorFilter]);
+
+  const hasActiveFilters = categoryFilter !== "" || colorFilter.trim() !== "";
+
+  function clearFilters() {
+    setCategoryFilter("");
+    setColorFilter("");
+  }
+
   return (
     <div>
       <div className="closet-header">
         <h1>Your Closet</h1>
         <span className="closet-count">
-          {status === "ready" ? `${items.length} items` : ""}
+          {status === "ready"
+            ? hasActiveFilters
+              ? `${filteredItems.length} of ${items.length} items`
+              : `${items.length} items`
+            : ""}
         </span>
       </div>
+
+      {status === "ready" && items.length > 0 && (
+        <div className="closet-filters">
+          <div className="closet-filter-field">
+            <label htmlFor="closet-filter-category">Category</label>
+            <select
+              id="closet-filter-category"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+            >
+              <option value="">All categories</option>
+              {categoryOptions.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="closet-filter-field">
+            <label htmlFor="closet-filter-color">Color</label>
+            <input
+              id="closet-filter-color"
+              type="text"
+              placeholder="e.g. navy"
+              value={colorFilter}
+              onChange={(e) => setColorFilter(e.target.value)}
+            />
+          </div>
+
+          {hasActiveFilters && (
+            <button type="button" className="closet-filter-clear" onClick={clearFilters}>
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
 
       {status === "loading" && <p className="closet-status">Loading your closet…</p>}
 
@@ -109,9 +181,25 @@ export default function Home() {
         </div>
       )}
 
-      {status === "ready" && items.length > 0 && (
+      {status === "ready" && items.length > 0 && filteredItems.length === 0 && (
+        <div className="closet-empty">
+          <p className="closet-empty-title">No items match your filters</p>
+          <p className="closet-empty-text">
+            Try a different category or color, or clear your filters.
+          </p>
+          <button
+            type="button"
+            className="closet-empty-cta closet-empty-cta-button"
+            onClick={clearFilters}
+          >
+            Clear filters
+          </button>
+        </div>
+      )}
+
+      {status === "ready" && filteredItems.length > 0 && (
         <div className="closet-grid">
-          {items.map((item) => (
+          {filteredItems.map((item) => (
             <ClosetCard key={item.id} item={item} />
           ))}
         </div>
