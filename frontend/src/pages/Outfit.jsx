@@ -37,10 +37,14 @@ function OutfitItemTile({ item }) {
   );
 }
 
-function OutfitCard({ outfit, name, onNameChange, ratingState, onRate }) {
+function OutfitCard({ outfit, name, onNameChange, ratingState, onRate, onConfirmRemoval, onDeclineRemoval }) {
   const saving = ratingState?.saving ?? false;
   const saved = ratingState?.saved ?? null;
   const locked = saving || saved !== null;
+
+  const awaitingRemovalChoice = ratingState?.promptRemoval === true;
+  const removing = ratingState?.removing ?? false;
+  const removed = ratingState?.removed ?? false;
 
   return (
     <article className="outfit-card">
@@ -80,10 +84,14 @@ function OutfitCard({ outfit, name, onNameChange, ratingState, onRate }) {
         >
           👎
         </button>
-        {saved && (
+
+        {saved && !awaitingRemovalChoice && !removed && (
           <span className="outfit-feedback-note">
             Saved as "{ratingState.savedName || "Custom Outfit"}"
           </span>
+        )}
+        {removed && (
+          <span className="outfit-feedback-note">Removed</span>
         )}
         {ratingState?.error && (
           <span className="outfit-feedback-note outfit-feedback-note-error">
@@ -91,6 +99,35 @@ function OutfitCard({ outfit, name, onNameChange, ratingState, onRate }) {
           </span>
         )}
       </div>
+
+      {awaitingRemovalChoice && (
+        <div className="outfit-removal-confirm" role="alertdialog" aria-label="Remove this outfit?">
+          <p className="outfit-removal-text">Remove this outfit?</p>
+          <div className="outfit-removal-actions">
+            <button
+              type="button"
+              className="outfit-removal-btn outfit-removal-btn-confirm"
+              disabled={removing}
+              onClick={onConfirmRemoval}
+            >
+              {removing ? "Removing…" : "Yes, remove"}
+            </button>
+            <button
+              type="button"
+              className="outfit-removal-btn"
+              disabled={removing}
+              onClick={onDeclineRemoval}
+            >
+              No, keep it
+            </button>
+          </div>
+          {ratingState?.removeError && (
+            <p className="outfit-feedback-note outfit-feedback-note-error">
+              {ratingState.removeError}
+            </p>
+          )}
+        </div>
+      )}
     </article>
   );
 }
@@ -141,7 +178,7 @@ export default function Outfit() {
     }));
 
     try {
-      await apiClient.post("/outfits/", {
+      const res = await apiClient.post("/outfits/", {
         items: outfit.map((item) => item.id),
         rating,
         // Blank means unnamed on the model — the "Custom Outfit"
@@ -150,7 +187,14 @@ export default function Outfit() {
       });
       setRatings((prev) => ({
         ...prev,
-        [index]: { saving: false, saved: rating, savedName: name, error: null },
+        [index]: {
+          saving: false,
+          saved: rating,
+          savedName: name,
+          error: null,
+          outfitId: res.data.id,
+          promptRemoval: res.data.prompt_removal === true,
+        },
       }));
     } catch (err) {
       console.error("Failed to save outfit rating:", err);
@@ -161,10 +205,41 @@ export default function Outfit() {
     }
   }
 
+  async function handleConfirmRemoval(index) {
+    const current = ratings[index];
+    if (!current?.outfitId) return;
+
+    setRatings((prev) => ({
+      ...prev,
+      [index]: { ...prev[index], removing: true, removeError: null },
+    }));
+
+    try {
+      await apiClient.delete(`/outfits/${current.outfitId}/`);
+      setRatings((prev) => ({
+        ...prev,
+        [index]: { ...prev[index], removing: false, promptRemoval: false, removed: true },
+      }));
+    } catch (err) {
+      console.error("Failed to remove outfit:", err);
+      setRatings((prev) => ({
+        ...prev,
+        [index]: { ...prev[index], removing: false, removeError: "Couldn't remove this outfit." },
+      }));
+    }
+  }
+
+  function handleDeclineRemoval(index) {
+    setRatings((prev) => ({
+      ...prev,
+      [index]: { ...prev[index], promptRemoval: false },
+    }));
+  }
+
   return (
     <div>
       <div className="outfit-header">
-        <h1>Suggested Outfits</h1>
+        <h1>Create Outfit</h1>
         <p className="outfit-subtitle">
           Picked automatically for color harmony — not just every possible
           combo.
@@ -231,6 +306,8 @@ export default function Outfit() {
               }
               ratingState={ratings[index]}
               onRate={(rating) => handleRate(index, rating)}
+              onConfirmRemoval={() => handleConfirmRemoval(index)}
+              onDeclineRemoval={() => handleDeclineRemoval(index)}
             />
           ))}
         </div>

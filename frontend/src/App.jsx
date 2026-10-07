@@ -9,7 +9,7 @@ export default function App() {
       <nav>
         <Link to="/">Home</Link>
         <Link to="/upload">Upload</Link>
-        <Link to="/outfit">Outfit</Link>
+        <Link to="/outfit">Create Outfit</Link>
       </nav>
       <main>
         <Routes>
