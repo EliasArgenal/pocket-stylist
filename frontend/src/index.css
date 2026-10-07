@@ -589,3 +589,11 @@ main {
   border-color: #a4302f;
   color: #fff;
 }
+
+/* ---- Saved Outfits ---- */
+
+.saved-outfits-load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 1.5rem;
+}
