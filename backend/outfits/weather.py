@@ -16,6 +16,7 @@ yet -- pass lat/lon explicitly once the app collects that.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 import requests
 from django.conf import settings
@@ -72,3 +73,37 @@ def get_current_weather_band(lat: float | None = None, lon: float | None = None)
     if temp_f is None:
         return None
     return temperature_to_band(temp_f)
+
+
+def get_weather_band_at(when: datetime, lat: float | None = None, lon: float | None = None) -> str | None:
+    """
+    Forecast WeatherBand for a specific local date/time (e.g. "tomorrow 7pm").
+    Open-Meteo forecasts roughly 16 days ahead; anything outside that range,
+    or any lookup failure, returns None (caller applies no weather filter).
+    `when` is expected in settings.TIME_ZONE, which is also the timezone we
+    ask Open-Meteo to report hours in.
+    """
+    lat = lat if lat is not None else getattr(settings, "DEFAULT_WEATHER_LAT", 26.2034)
+    lon = lon if lon is not None else getattr(settings, "DEFAULT_WEATHER_LON", -98.2300)
+
+    try:
+        resp = requests.get(
+            OPEN_METEO_URL,
+            params={
+                "latitude": lat,
+                "longitude": lon,
+                "hourly": "temperature_2m",
+                "temperature_unit": "fahrenheit",
+                "timezone": settings.TIME_ZONE,
+                "forecast_days": 16,
+            },
+            timeout=5,
+        )
+        resp.raise_for_status()
+        hourly = resp.json()["hourly"]
+        key = when.strftime("%Y-%m-%dT%H:00")
+        idx = hourly["time"].index(key)
+        return temperature_to_band(hourly["temperature_2m"][idx])
+    except Exception:
+        logger.exception("Failed to fetch forecast weather from Open-Meteo")
+        return None
