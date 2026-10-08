@@ -6,6 +6,8 @@ from closet.serializers import ClothingItemSerializer
 from .models import Outfit
 from .serializers import OutfitSerializer
 from .matching import suggest_outfits
+from .text_request import LLMError, parse_outfit_request
+from .weather import get_weather_band_at
 
 
 def _parse_bool(value: str | None) -> bool:
@@ -19,6 +21,7 @@ class OutfitViewSet(viewsets.ModelViewSet):
     create:  POST /api/outfits/           (response includes prompt_removal)
     destroy: DELETE /api/outfits/<id>/
     suggest: GET  /api/outfits/suggest/   (candidates only, nothing saved)
+    suggest_from_text: POST /api/outfits/suggest_from_text/  {"message": "..."}
     """
     serializer_class = OutfitSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -67,3 +70,47 @@ class OutfitViewSet(viewsets.ModelViewSet):
             for outfit_items in candidates
         ]
         return Response(data)
+
+    @action(detail=False, methods=["post"])
+    def suggest_from_text(self, request):
+        """
+        Body: {"message": "dinner with my in-laws tomorrow at 7pm"}
+
+        An LLM pulls out the occasion and the date/time, the forecast for
+        that hour picks a weather band, and the normal outfit matcher returns
+        up to 3 outfits. If the occasion or time can't be worked out (or the
+        forecast isn't available) that filter is simply skipped.
+        """
+        message = (request.data.get("message") or "").strip()
+        if not message:
+            return Response({"detail": "message is required."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(message) > 500:
+            return Response({"detail": "message must be 500 characters or fewer."},
+                            status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            parsed = parse_outfit_request(message)
+        except LLMError as e:
+            return Response({"detail": f"Couldn't read your request: {e}"},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        occasion, when = parsed["occasion"], parsed["datetime"]
+        weather_band = get_weather_band_at(when) if when else None
+
+        candidates = suggest_outfits(
+            request.user,
+            occasion=occasion,
+            weather_band=weather_band,
+            factor_weather=weather_band is not None,  # only filter when we have a forecast
+            limit=3,
+        )
+        outfits = [
+            ClothingItemSerializer(items, many=True, context={"request": request}).data
+            for items in candidates
+        ]
+        return Response({
+            "occasion": occasion,
+            "datetime": when.isoformat() if when else None,
+            "weather_band": weather_band,
+            "outfits": outfits,
+        })
