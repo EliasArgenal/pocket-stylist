@@ -597,3 +597,101 @@ main {
   justify-content: center;
   margin-top: 1.5rem;
 }
+
+/* ---- Create Outfit mode tabs ---- */
+
+.outfit-mode-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.outfit-mode-tab {
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.6rem 0.9rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+}
+
+.outfit-mode-tab-active {
+  color: var(--color-ink);
+  border-bottom-color: var(--color-accent);
+}
+
+/* ---- Manual outfit picker ---- */
+
+.outfit-manual-hint {
+  font-size: 0.85rem;
+  color: var(--color-ink-soft);
+  margin: 0 0 1rem;
+}
+
+.closet-card-selectable {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.closet-card-selected {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent) inset;
+}
+
+/* ---- Chat outfit request ---- */
+
+.outfit-chat-form {
+  margin-bottom: 1.5rem;
+}
+
+.outfit-chat-label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+  margin-bottom: 0.4rem;
+}
+
+.outfit-chat-row {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.outfit-chat-row input[type="text"] {
+  flex: 1;
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.outfit-chat-row button {
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.55rem 1.1rem;
+  border: 1px solid var(--color-accent);
+  border-radius: 4px;
+  background: var(--color-accent);
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.outfit-chat-row button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
