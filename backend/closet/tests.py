@@ -45,3 +45,39 @@ class DeleteClothingItemTest(TestCase):
         res = self.client.delete(f"/api/closet/items/{self.item.id}/")
         self.assertEqual(res.status_code, 404)
         self.assertTrue(ClothingItem.objects.filter(id=self.item.id).exists())
+
+class OverrideTagTest(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.owner = User.objects.create_user('override_owner', 'oo@t.com', 'pass')
+        self.other = User.objects.create_user('override_other', 'xo@t.com', 'pass')
+        self.item = ClothingItem.objects.create(
+            owner=self.owner, category='TOP', color='white',
+        )
+        self.client = APIClient()
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=self.owner).key}"
+        )
+
+    def test_user_can_override_color(self):
+        res = self.client.patch(
+            f'/api/closet/items/{self.item.id}/',
+            {'color': 'black'},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.color, 'black')
+
+    def test_other_user_cannot_override(self):
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=self.other).key}"
+        )
+        res = self.client.patch(
+            f'/api/closet/items/{self.item.id}/',
+            {'color': 'red'},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 404)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.color, 'white')
