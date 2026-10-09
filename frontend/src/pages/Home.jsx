@@ -5,21 +5,37 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import apiClient from "../api/client";
+import { useToast } from "../ToastContext.jsx";
+
+const CATEGORY_OPTIONS = [
+  { value: "TOP", label: "Top" },
+  { value: "BOTTOM", label: "Bottom" },
+  { value: "SHOES", label: "Shoes" },
+  { value: "OUTERWEAR", label: "Outerwear" },
+  { value: "ACCESSORY", label: "Accessory" },
+];
 
 function capitalize(str) {
   if (!str) return "";
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-function ClosetCard({ item }) {
+function ClosetCard({ item, cardState, onStartEdit, onCancelEdit, onDraftChange, onSaveEdit, onStartDelete, onCancelDelete, onConfirmDelete }) {
   const imageUrl = item.processed_image_url || item.image_url;
   const title = [item.color && capitalize(item.color), item.category_display]
     .filter(Boolean)
     .join(" ");
-  
+
+  const editing = cardState?.editing ?? false;
+  const saving = cardState?.saving ?? false;
+  const saveError = cardState?.saveError ?? null;
+  const confirmingDelete = cardState?.confirmingDelete ?? false;
+  const deleting = cardState?.deleting ?? false;
+  const deleteError = cardState?.deleteError ?? null;
+
   return (
     <article className="closet-card">
-      <div className="closet-card-swatch"> 
+      <div className="closet-card-swatch">
         {imageUrl ? (
           <img
             src={imageUrl}
@@ -43,18 +59,105 @@ function ClosetCard({ item }) {
         </p>
         {item.brand && <p className="closet-card-meta">{item.brand}</p>}
         {item.notes && <p className="closet-card-notes">{item.notes}</p>}
+
+        {editing && (
+          <div className="closet-card-edit-form">
+            <select
+              aria-label="Category"
+              value={cardState.draftCategory}
+              onChange={(e) => onDraftChange("draftCategory", e.target.value)}
+              disabled={saving}
+            >
+              {CATEGORY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              aria-label="Color"
+              placeholder="Color"
+              value={cardState.draftColor}
+              onChange={(e) => onDraftChange("draftColor", e.target.value)}
+              disabled={saving}
+            />
+            {saveError && <p className="closet-card-field-error">{saveError}</p>}
+            <div className="closet-card-edit-actions">
+              <button
+                type="button"
+                className="closet-card-action-btn"
+                onClick={onSaveEdit}
+                disabled={saving}
+              >
+                {saving ? "Saving…" : "Save"}
+              </button>
+              <button
+                type="button"
+                className="closet-card-action-btn"
+                onClick={onCancelEdit}
+                disabled={saving}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {confirmingDelete && (
+          <div className="closet-card-delete-confirm" role="alertdialog" aria-label="Delete this item?">
+            <p className="closet-card-delete-text">Delete this item?</p>
+            <div className="closet-card-edit-actions">
+              <button
+                type="button"
+                className="closet-card-action-btn closet-card-action-btn-danger"
+                onClick={onConfirmDelete}
+                disabled={deleting}
+              >
+                {deleting ? "Deleting…" : "Yes, delete"}
+              </button>
+              <button
+                type="button"
+                className="closet-card-action-btn"
+                onClick={onCancelDelete}
+                disabled={deleting}
+              >
+                No, keep it
+              </button>
+            </div>
+            {deleteError && <p className="closet-card-field-error">{deleteError}</p>}
+          </div>
+        )}
+
+        {!editing && !confirmingDelete && (
+          <div className="closet-card-actions">
+            <button type="button" className="closet-card-action-btn" onClick={onStartEdit}>
+              Edit
+            </button>
+            <button
+              type="button"
+              className="closet-card-action-btn closet-card-action-btn-danger"
+              onClick={onStartDelete}
+            >
+              Delete
+            </button>
+          </div>
+        )}
       </div>
     </article>
   );
 }
-
-
 
 export default function Home() {
   const [items, setItems] = useState([]);
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
   const [categoryFilter, setCategoryFilter] = useState(""); // "" = all
   const [colorFilter, setColorFilter] = useState("");
+  // Per-item UI state, keyed by item id: { editing, draftCategory,
+  // draftColor, saving, saveError, confirmingDelete, deleting, deleteError }
+  const [cardStates, setCardStates] = useState({});
+
+  const { showToast } = useToast();
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +182,79 @@ export default function Home() {
       cancelled = true;
     };
   }, []);
+
+  function patchCardState(id, patch) {
+    setCardStates((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+  }
+
+  function startEdit(item) {
+    patchCardState(item.id, {
+      editing: true,
+      draftCategory: item.category,
+      draftColor: item.color ?? "",
+      saveError: null,
+      confirmingDelete: false,
+    });
+  }
+
+  function cancelEdit(id) {
+    patchCardState(id, { editing: false, saveError: null });
+  }
+
+  function draftChange(id, field, value) {
+    patchCardState(id, { [field]: value });
+  }
+
+  async function saveEdit(id) {
+    const state = cardStates[id];
+    if (!state) return;
+
+    patchCardState(id, { saving: true, saveError: null });
+    try {
+      const res = await apiClient.patch(`/closet/items/${id}/`, {
+        category: state.draftCategory,
+        color: state.draftColor,
+      });
+      setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...res.data } : item)));
+      patchCardState(id, { saving: false, editing: false });
+      showToast("Item updated.", "success");
+    } catch (err) {
+      console.error("Failed to update closet item:", err);
+      const detail =
+        err.response?.data &&
+        Object.values(err.response.data)
+          .flat()
+          .join(" ");
+      patchCardState(id, { saving: false, saveError: detail || "Couldn't save those changes." });
+      showToast("Couldn't update item.", "error");
+    }
+  }
+
+  function startDelete(id) {
+    patchCardState(id, { confirmingDelete: true, deleteError: null, editing: false });
+  }
+
+  function cancelDelete(id) {
+    patchCardState(id, { confirmingDelete: false });
+  }
+
+  async function confirmDelete(id) {
+    patchCardState(id, { deleting: true, deleteError: null });
+    try {
+      await apiClient.delete(`/closet/items/${id}/`);
+      setItems((prev) => prev.filter((item) => item.id !== id));
+      setCardStates((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+      showToast("Item deleted.", "success");
+    } catch (err) {
+      console.error("Failed to delete closet item:", err);
+      patchCardState(id, { deleting: false, deleteError: "Couldn't delete this item." });
+      showToast("Couldn't delete item.", "error");
+    }
+  }
 
   // Distinct categories actually present in the closet, in first-seen
   // order — [value, display label] pairs, sourced straight from
@@ -200,7 +376,18 @@ export default function Home() {
       {status === "ready" && filteredItems.length > 0 && (
         <div className="closet-grid">
           {filteredItems.map((item) => (
-            <ClosetCard key={item.id} item={item} />
+            <ClosetCard
+              key={item.id}
+              item={item}
+              cardState={cardStates[item.id]}
+              onStartEdit={() => startEdit(item)}
+              onCancelEdit={() => cancelEdit(item.id)}
+              onDraftChange={(field, value) => draftChange(item.id, field, value)}
+              onSaveEdit={() => saveEdit(item.id)}
+              onStartDelete={() => startDelete(item.id)}
+              onCancelDelete={() => cancelDelete(item.id)}
+              onConfirmDelete={() => confirmDelete(item.id)}
+            />
           ))}
         </div>
       )}

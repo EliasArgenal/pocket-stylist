@@ -9,6 +9,7 @@
 
 import { useEffect, useState } from "react";
 import apiClient from "../api/client";
+import { useToast } from "../ToastContext.jsx";
 
 function capitalize(str) {
   if (!str) return "";
@@ -75,6 +76,8 @@ export default function SavedOutfits() {
   // { [outfitId]: { removing, removeError } }
   const [rowState, setRowState] = useState({});
 
+  const { showToast } = useToast();
+
   useEffect(() => {
     let cancelled = false;
     setStatus("loading");
@@ -123,12 +126,14 @@ export default function SavedOutfits() {
         delete next[outfitId];
         return next;
       });
+      showToast("Outfit unsaved.", "success");
     } catch (err) {
       console.error("Failed to unsave outfit:", err);
       setRowState((prev) => ({
         ...prev,
         [outfitId]: { removing: false, removeError: "Couldn't remove this outfit." },
       }));
+      showToast("Couldn't unsave outfit.", "error");
     }
   }
 
