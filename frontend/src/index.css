@@ -695,3 +695,128 @@ main {
   cursor: not-allowed;
   opacity: 0.6;
 }
+
+/* ---- Closet item edit / delete ---- */
+
+.closet-card-body {
+  position: relative;
+}
+
+.closet-card-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.closet-card-action-btn {
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.closet-card-action-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.closet-card-action-btn-danger {
+  border-color: #a4302f;
+  color: #a4302f;
+}
+
+.closet-card-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.closet-card-edit-form select,
+.closet-card-edit-form input[type="text"] {
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.closet-card-edit-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.closet-card-delete-confirm {
+  margin-top: 0.6rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg);
+}
+
+.closet-card-delete-text {
+  margin: 0 0 0.55rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.closet-card-field-error {
+  font-size: 0.78rem;
+  color: #a4302f;
+  margin: 0;
+}
+
+/* ---- Toast notifications ---- */
+
+.toast-stack {
+  position: fixed;
+  bottom: 1.5rem;
+  right: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  z-index: 1000;
+  max-width: calc(100vw - 2rem);
+}
+
+.toast {
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  font-weight: 500;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-ink);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  animation: toast-in 0.18s ease-out;
+}
+
+.toast-success {
+  background: #2f6f4e;
+}
+
+.toast-error {
+  background: #a4302f;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

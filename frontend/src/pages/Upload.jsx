@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import apiClient from "../api/client";
+import { useToast } from "../ToastContext.jsx";
 
 function capitalize(str) {
   if (!str) return "";
@@ -40,6 +41,8 @@ export default function Upload() {
   const [submitting, setSubmitting] = useState(false);
   const [submitErrors, setSubmitErrors] = useState([]); // array of display strings
 
+  const { showToast } = useToast();
+
   function handleFileChange(e) {
     const selected = e.target.files?.[0] ?? null;
     setFile(selected);
@@ -67,10 +70,14 @@ export default function Upload() {
     setSubmitting(true);
     try {
       await apiClient.post("/closet/items/", formData);
+      showToast("Item added to your closet.", "success");
       navigate("/");
     } catch (err) {
       console.error("Failed to add closet item:", err);
 
+      // The inline error list below already gives specific, per-field
+      // detail (or the auth hint) -- a generic error toast on top of
+      // that would just be noise, so only the success path toasts here.
       if (err.response?.status === 401) {
         setSubmitErrors([
           "Not authenticated — set VITE_API_TOKEN in your .env (see src/api/client.js).",

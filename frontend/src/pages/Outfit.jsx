@@ -4,6 +4,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import apiClient from "../api/client";
+import { useToast } from "../ToastContext.jsx";
 
 const OCCASION_OPTIONS = [
   { value: "", label: "Any occasion" },
@@ -135,6 +136,7 @@ function OutfitCard({ outfit, name, onNameChange, ratingState, onRate, onConfirm
 function useOutfitActions(outfits) {
   const [ratings, setRatings] = useState({}); // { [index]: {...} }
   const [names, setNames] = useState({}); // { [index]: string }
+  const { showToast } = useToast();
 
   function resetRatings() {
     setRatings({});
@@ -174,12 +176,19 @@ function useOutfitActions(outfits) {
           promptRemoval: res.data.prompt_removal === true,
         },
       }));
+      // "rating" and "outfit-creation" are the same call here (saving a
+      // rated outfit is what creates it), so one toast covers both.
+      showToast(
+        rating === "UP" ? "Outfit saved — thumbs up!" : "Outfit saved — thumbs down noted.",
+        "success"
+      );
     } catch (err) {
       console.error("Failed to save outfit rating:", err);
       setRatings((prev) => ({
         ...prev,
         [index]: { saving: false, saved: null, savedName: null, error: "Couldn't save your feedback." },
       }));
+      showToast("Couldn't save your feedback.", "error");
     }
   }
 
@@ -195,12 +204,14 @@ function useOutfitActions(outfits) {
         ...prev,
         [index]: { ...prev[index], removing: false, promptRemoval: false, removed: true },
       }));
+      showToast("Outfit removed.", "success");
     } catch (err) {
       console.error("Failed to remove outfit:", err);
       setRatings((prev) => ({
         ...prev,
         [index]: { ...prev[index], removing: false, removeError: "Couldn't remove this outfit." },
       }));
+      showToast("Couldn't remove outfit.", "error");
     }
   }
 
