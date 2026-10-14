@@ -32,6 +32,135 @@ const CATEGORY_OPTIONS = [
   { value: "ACCESSORY", label: "Accessory" },
 ];
 
+const MAX_BATCH = 10;
+
+// Batch import: pick up to 10 photos, they upload one at a time (so the
+// auto-tagger never gets swamped) and each gets its own result line.
+// Category and color are always auto-detected here.
+function BatchUpload() {
+  const { showToast } = useToast();
+  const [files, setFiles] = useState([]);
+  const [notice, setNotice] = useState("");
+  const [running, setRunning] = useState(false);
+  // One entry per file: "pending" | "uploading" | "done" | "failed"
+  const [results, setResults] = useState([]);
+  const [inputKey, setInputKey] = useState(0); // bump to clear the file input
+
+  function handlePick(e) {
+    const picked = Array.from(e.target.files ?? []);
+    setResults([]);
+    if (picked.length > MAX_BATCH) {
+      setNotice(`You picked ${picked.length} photos — only the first ${MAX_BATCH} will be uploaded. Do the rest in another batch.`);
+    } else {
+      setNotice("");
+    }
+    setFiles(picked.slice(0, MAX_BATCH));
+  }
+
+  function setResult(i, patch) {
+    setResults((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  }
+
+  async function handleUpload() {
+    if (files.length === 0 || running) return;
+    setRunning(true);
+    setResults(files.map((f) => ({ name: f.name, state: "pending", message: "" })));
+
+    let ok = 0;
+    for (let i = 0; i < files.length; i += 1) {
+      setResult(i, { state: "uploading" });
+      const formData = new FormData();
+      formData.append("image", files[i]);
+      try {
+        await apiClient.post("/closet/items/", formData);
+        ok += 1;
+        setResult(i, { state: "done" });
+      } catch (err) {
+        console.error("Batch upload failed for", files[i].name, err);
+        let message = "Something went wrong.";
+        if (err.response?.status === 401) message = "Not authenticated.";
+        else if (err.response?.status === 400) {
+          const msgs = extractFieldErrors(err.response.data);
+          if (msgs.length > 0) message = msgs.join(" ");
+        }
+        setResult(i, { state: "failed", message });
+      }
+    }
+
+    setRunning(false);
+    setFiles([]);
+    setInputKey((k) => k + 1);
+    const failed = files.length - ok;
+    if (failed === 0) showToast(`${ok} item${ok === 1 ? "" : "s"} added to your closet.`, "success");
+    else showToast(`${ok} added, ${failed} failed — see the list below.`, "error");
+  }
+
+  return (
+    <section className="upload-form upload-batch">
+      <div className="upload-header">
+        <h2>Batch upload</h2>
+        <p className="upload-subtitle">
+          Import a bunch of items at once — up to {MAX_BATCH} photos at a time.
+          Category and color are detected automatically.
+        </p>
+      </div>
+
+      <div className="upload-field">
+        <label htmlFor="upload-batch-photos">Photos</label>
+        <input
+          key={inputKey}
+          id="upload-batch-photos"
+          type="file"
+          multiple
+          accept="image/jpeg,image/png,image/webp"
+          onChange={handlePick}
+          disabled={running}
+        />
+        {files.length > 0 && (
+          <p className="upload-filename">
+            {files.length} photo{files.length === 1 ? "" : "s"} selected
+          </p>
+        )}
+      </div>
+
+      {notice && <p className="upload-note">{notice}</p>}
+
+      <button
+        type="button"
+        className="upload-submit"
+        onClick={handleUpload}
+        disabled={running || files.length === 0}
+      >
+        {running ? "Uploading…" : files.length > 0 ? `Upload ${files.length} photo${files.length === 1 ? "" : "s"}` : "Choose photos first"}
+      </button>
+
+      {running && (
+        <div className="upload-progress" role="status" aria-live="polite">
+          <span className="upload-spinner" aria-hidden="true" />
+          <span>
+            Uploading {results.filter((r) => r.state === "done" || r.state === "failed").length + 1} of{" "}
+            {results.length} — tagging takes a few seconds each…
+          </span>
+        </div>
+      )}
+
+      {results.length > 0 && (
+        <ul className="upload-error-list">
+          {results.map((r, i) => (
+            <li key={i} className={`upload-note${r.state === "failed" ? " upload-note-error" : ""}`}>
+              {r.state === "done" && "✓ "}
+              {r.state === "failed" && "✗ "}
+              {r.state === "uploading" && "… "}
+              {r.name}
+              {r.state === "failed" && ` — ${r.message}`}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export default function Upload() {
   const navigate = useNavigate();
   const [file, setFile] = useState(null);
@@ -55,14 +184,16 @@ export default function Upload() {
     e.preventDefault();
     setSubmitErrors([]);
 
-    if (!file || !category) {
-      setSubmitErrors(["Photo and category are required."]);
+    if (!file) {
+      setSubmitErrors(["Please choose a photo."]);
       return;
     }
 
     const formData = new FormData();
     formData.append("image", file);
-    formData.append("category", category);
+    // Category is optional too — if left on "Auto-detect", the backend
+    // works it out from the photo. A category picked here always wins.
+    if (category) formData.append("category", category);
     // Color is optional — the backend auto-fills it from the photo if
     // left blank, so only send it when the user actually typed one.
     if (color) formData.append("color", color);
@@ -126,16 +257,14 @@ export default function Upload() {
         </div>
 
         <div className="upload-field">
-          <label htmlFor="upload-category">Category</label>
+          <label htmlFor="upload-category">Category (optional)</label>
           <select
             id="upload-category"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             disabled={submitting}
           >
-            <option value="" disabled>
-              Select a category
-            </option>
+            <option value="">Auto-detect</option>
             {CATEGORY_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
@@ -177,6 +306,8 @@ export default function Upload() {
           </ul>
         )}
       </form>
+
+      <BatchUpload />
     </div>
   );
 }

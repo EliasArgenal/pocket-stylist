@@ -35,6 +35,9 @@ class ClothingItemSerializer(serializers.ModelSerializer):
             "weather_bands",
             "created_at",
         ]
+        # Category is optional on upload: if it's left out, the auto-tagger
+        # (tagging.py) detects it. A category the user does send always wins.
+        extra_kwargs = {"category": {"required": False}}
         read_only_fields = [
             "id",
             "owner",

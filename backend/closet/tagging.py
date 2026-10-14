@@ -34,7 +34,7 @@ Empty string ("") means: not yet processed or unknown.
 Lowercase, one of:
   striped, plaid, checkered, floral, polka dot,
   animal print, geometric
-Empty string ("") means: solid (no pattern) OR not yet processed.
+Empty string ("") means: no pattern / not confident OR not yet processed.
 
 ## Brand
 Free text, or "" if not recorded. The pipeline does NOT predict
@@ -105,24 +105,69 @@ _COLOR_LABELS = [
 ]
 
 _PATTERN_LABELS = [
-    "solid", "striped", "plaid", "checkered",
+    "striped", "plaid", "checkered",
     "floral", "polka dot", "animal print", "geometric",
 ]
+
+# A pattern is only recorded when CLIP is at least this confident (its share
+# of the probability across the labels above). Below it the item is treated
+# as having no pattern -- plain jeans, leggings and shoes used to get a bogus
+# pattern because CLIP always had to pick *something*. Tune against real photos.
+_PATTERN_MIN_CONFIDENCE = 0.7
 
 # Occasion/weather are multi-label (a plain tee is both CASUAL and ATHLETIC),
 # unlike category/color/pattern above which are single-best-match. Each
 # label is scored independently against a generic baseline rather than
 # competing against each other -- see _multi_label_zero_shot().
 _OCCASION_PROMPTS = {
-    "CASUAL": "a photo of casual, everyday clothing",
-    "FORMAL": "a photo of formal, dressy clothing",
-    "ATHLETIC": "a photo of athletic or workout clothing",
+    "CASUAL": ["a photo of casual, everyday clothing"],
+    "FORMAL": ["a photo of formal, dressy, business clothing"],
+    "ATHLETIC": ["a photo of athletic, sporty or workout clothing"],
+}
+
+# Judging "is this formal?" with one generic sentence misfires badly
+# (sneakers and sandals scored as dressy). Per category, each occasion gets
+# its own phrasings and the scores are averaged. Categories not listed here
+# fall back to _OCCASION_PROMPTS.
+_OCCASION_PROMPTS_BY_CATEGORY = {
+    "SHOES": {
+        "CASUAL": ["a photo of casual sneakers, sandals or flip-flops",
+                   "a photo of relaxed everyday shoes"],
+        "FORMAL": ["a photo of polished leather dress shoes",
+                   "a photo of formal oxford shoes, loafers or heels"],
+        "ATHLETIC": ["a photo of running shoes or athletic sneakers",
+                     "a photo of gym training shoes"],
+    },
+    "TOP": {
+        "CASUAL": ["a photo of a casual t-shirt, sweater or hoodie",
+                   "a photo of a relaxed everyday top"],
+        "FORMAL": ["a photo of a dress shirt or blouse",
+                   "a photo of a formal business top"],
+        "ATHLETIC": ["a photo of a gym or workout top",
+                     "a photo of an athletic jersey or performance shirt"],
+    },
+    "BOTTOM": {
+        "CASUAL": ["a photo of casual jeans, chinos or shorts",
+                   "a photo of relaxed everyday pants"],
+        "FORMAL": ["a photo of tailored dress trousers or slacks",
+                   "a photo of formal suit pants"],
+        "ATHLETIC": ["a photo of athletic shorts, leggings or sweatpants",
+                     "a photo of workout pants or joggers"],
+    },
+    "OUTERWEAR": {
+        "CASUAL": ["a photo of a casual hoodie, denim jacket or puffer jacket",
+                   "a photo of a relaxed everyday jacket"],
+        "FORMAL": ["a photo of a tailored blazer or suit jacket",
+                   "a photo of a formal overcoat"],
+        "ATHLETIC": ["a photo of a track jacket or athletic windbreaker",
+                     "a photo of a workout zip-up"],
+    },
 }
 
 _WEATHER_PROMPTS = {
-    "HOT": "a photo of lightweight clothing worn in hot weather",
-    "MILD": "a photo of clothing worn in mild, temperate weather",
-    "COLD": "a photo of warm, heavy clothing worn in cold weather",
+    "HOT": ["a photo of lightweight clothing worn in hot weather"],
+    "MILD": ["a photo of clothing worn in mild, temperate weather"],
+    "COLD": ["a photo of warm, heavy clothing worn in cold weather"],
 }
 
 _GENERIC_BASELINE_PROMPT = "a photo of a piece of clothing"
@@ -145,7 +190,7 @@ def _load_clip():
             "Install with: pip install torch transformers"
         ) from e
 
-    name = "openai/clip-vit-base-patch32"
+    name = "openai/clip-vit-large-patch14"
     model = CLIPModel.from_pretrained(name)
     processor = CLIPProcessor.from_pretrained(name)
     model.eval()
@@ -155,6 +200,11 @@ def _load_clip():
 
 def _zero_shot(image: Image.Image, prompts: list[str]) -> int:
     """Return the index of the best-matching prompt."""
+    return _zero_shot_scored(image, prompts)[0]
+
+
+def _zero_shot_scored(image: Image.Image, prompts: list[str]) -> tuple[int, float]:
+    """Return (index of the best-matching prompt, its probability)."""
     model, processor, torch = _load_clip()
     inputs = processor(
         text=prompts,
@@ -165,33 +215,38 @@ def _zero_shot(image: Image.Image, prompts: list[str]) -> int:
     with torch.no_grad():
         outputs = model(**inputs)
     probs = outputs.logits_per_image.softmax(dim=1)[0]
-    return int(probs.argmax())
+    best = int(probs.argmax())
+    return best, float(probs[best])
 
 
 def _multi_label_zero_shot(
     image: Image.Image,
-    label_prompts: dict[str, str],
-    margin: float = 0.01,
+    label_prompts: dict[str, list[str]],
+    min_share: float = 0.3,
 ) -> list[str]:
     """
-    Keep labels whose CLIP cosine similarity exceeds the generic
-    baseline by at least `margin`.
+    Pick the label(s) that best describe the image.
 
-    Raw absolute similarity doesn't work: every clothing-related prompt
-    scores 0.22-0.30 on every clothing image, so an absolute threshold
-    either tags nothing or tags everything. Comparing against a generic
-    clothing baseline isolates the signal: how much MORE this image looks
-    like "formal clothing" than like generic clothing.
+    The labels compete with each other (softmax over their CLIP scores).
+    The best label is always kept; any other label is kept only if it
+    gets at least `min_share` of the probability -- so a pair of black
+    dress shoes comes back as just FORMAL, while a plain tee can be
+    CASUAL + ATHLETIC. (Comparing against a generic baseline instead
+    tagged almost everything with everything.)
 
-    `margin` is a starting point; tune it against real photos.
+    `min_share` is a starting point; tune it against real photos.
+    Returns labels ordered best-first.
     """
     model, processor, torch = _load_clip()
     labels = list(label_prompts.keys())
-    prompts = list(label_prompts.values())
+    flat, owner = [], []
+    for i, label in enumerate(labels):
+        for prompt in label_prompts[label]:
+            flat.append(prompt)
+            owner.append(i)
 
-    all_prompts = prompts + [_GENERIC_BASELINE_PROMPT]
     inputs = processor(
-        text=all_prompts,
+        text=flat,
         images=image.convert("RGB"),
         return_tensors="pt",
         padding=True,
@@ -199,15 +254,14 @@ def _multi_label_zero_shot(
     with torch.no_grad():
         outputs = model(**inputs)
 
-    sims = (outputs.logits_per_image[0] / 100).tolist()
-    baseline_sim = sims[-1]
-    label_sims = sims[:-1]
-
-    return [
-        label
-        for label, sim in zip(labels, label_sims)
-        if sim - baseline_sim >= margin
-    ]
+    # Average each label's phrasings, then let the labels compete.
+    scores = outputs.logits_per_image[0]
+    avg = torch.stack(
+        [scores[[j for j, o in enumerate(owner) if o == i]].mean() for i in range(len(labels))]
+    )
+    probs = avg.softmax(dim=0).tolist()
+    ranked = sorted(zip(labels, probs), key=lambda lp: lp[1], reverse=True)
+    return [label for i, (label, p) in enumerate(ranked) if i == 0 or p >= min_share]
 
 
 def classify_attributes(image: Image.Image) -> dict[str, Any]:
@@ -227,15 +281,18 @@ def classify_attributes(image: Image.Image) -> dict[str, Any]:
     color = _COLOR_LABELS[_zero_shot(image, color_prompts)]
 
     pattern_prompts = [f"a garment with a {p} pattern" for p in _PATTERN_LABELS]
-    pattern = _PATTERN_LABELS[_zero_shot(image, pattern_prompts)]
+    pattern_idx, pattern_conf = _zero_shot_scored(image, pattern_prompts)
+    pattern = _PATTERN_LABELS[pattern_idx] if pattern_conf >= _PATTERN_MIN_CONFIDENCE else ""
 
-    occasions = _multi_label_zero_shot(image, _OCCASION_PROMPTS)
+    occasions = _multi_label_zero_shot(
+        image, _OCCASION_PROMPTS_BY_CATEGORY.get(category, _OCCASION_PROMPTS)
+    )
     weather_bands = _multi_label_zero_shot(image, _WEATHER_PROMPTS)
 
     return {
         "category": category,
         "color": color,
-        "pattern": "" if pattern == "solid" else pattern,
+        "pattern": pattern,
         "brand": None,
         "occasions": occasions,
         "weather_bands": weather_bands,

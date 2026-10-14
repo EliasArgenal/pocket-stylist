@@ -5,6 +5,7 @@ from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
 
 from .models import ClothingItem
 from .serializers import ClothingItemSerializer
@@ -30,9 +31,25 @@ class ClothingItemViewSet(viewsets.ModelViewSet): #viewset gives a list of actio
     def perform_create(self, serializer):
         item = serializer.save(owner=self.request.user)
 
-        tag_clothing_item(item)
+        try:
+            tag_clothing_item(item)
+        except Exception:
+            if not item.category:
+                # No user-chosen category and the tagger failed: don't leave
+                # an uncategorized item behind (it could never be used in an
+                # outfit).
+                item.delete()
+                raise ValidationError(
+                    {"category": ["Couldn't auto-detect a category. Please pick one."]}
+                )
+            raise
 
         item.refresh_from_db()
+        if not item.category:
+            item.delete()
+            raise ValidationError(
+                {"category": ["Couldn't auto-detect a category. Please pick one."]}
+            )
 
     @action(detail=True, methods=["post"])
     def retag(self, request, pk=None):

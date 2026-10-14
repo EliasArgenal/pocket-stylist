@@ -414,7 +414,8 @@ main {
   color: var(--color-ink);
 }
 
-.outfit-field select {
+.outfit-field select,
+.outfit-field input {
   font-family: var(--font-body);
   font-size: 0.95rem;
   padding: 0.5rem 0.65rem;
@@ -819,4 +820,91 @@ main {
     opacity: 1;
     transform: translateY(0);
   }
+}
+/* Location autocomplete dropdown */
+.outfit-place {
+  position: relative;
+}
+
+.outfit-place-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+}
+
+.outfit-place-list li {
+  padding: 8px 12px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.outfit-place-list li:hover {
+  background: var(--color-border);
+}
+.upload-batch {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--color-border);
+}
+.closet-card-style-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  font-size: 0.85rem;
+}
+
+.closet-card-style-picks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+}
+/* Outfit result paging */
+.outfit-count {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.85rem;
+  color: var(--color-ink-muted, var(--color-ink));
+}
+
+.outfit-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 1.5rem 0 2rem;
+}
+
+.outfit-pagination button {
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  min-width: 2.1rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.outfit-pagination button.is-current {
+  background: var(--color-ink);
+  color: var(--color-surface);
+}
+
+.outfit-pagination button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.outfit-pagination-gap {
+  padding: 0 0.2rem;
 }

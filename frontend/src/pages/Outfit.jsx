@@ -2,7 +2,7 @@
 // Should call /api/outfits/suggest/ via apiClient and let the user
 // browse/save a suggested outfit.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import apiClient from "../api/client";
 import { useToast } from "../ToastContext.jsx";
 
@@ -242,30 +242,114 @@ function OutfitResultList({ outfits, actions }) {
   );
 }
 
+// "‹ Prev 1 2 3 … 14 Next ›" -- shows a window of page numbers around the current one.
+function Pagination({ page, pages, onChange }) {
+  if (pages <= 1) return null;
+  const numbers = [];
+  for (let p = 1; p <= pages; p += 1) {
+    if (p === 1 || p === pages || Math.abs(p - page) <= 1) numbers.push(p);
+    else if (numbers[numbers.length - 1] !== "…") numbers.push("…");
+  }
+  return (
+    <nav className="outfit-pagination" aria-label="Outfit pages">
+      <button type="button" onClick={() => onChange(page - 1)} disabled={page <= 1}>
+        ‹ Prev
+      </button>
+      {numbers.map((n, i) =>
+        n === "…" ? (
+          <span key={`gap-${i}`} className="outfit-pagination-gap">
+            …
+          </span>
+        ) : (
+          <button
+            key={n}
+            type="button"
+            className={n === page ? "is-current" : ""}
+            aria-current={n === page ? "page" : undefined}
+            onClick={() => onChange(n)}
+          >
+            {n}
+          </button>
+        )
+      )}
+      <button type="button" onClick={() => onChange(page + 1)} disabled={page >= pages}>
+        Next ›
+      </button>
+    </nav>
+  );
+}
+
 // ---- Context-assisted tab (original suggester, unchanged) ----
 
 function ContextPanel() {
   const [occasion, setOccasion] = useState(""); // "" = any
   const [factorWeather, setFactorWeather] = useState(false);
+  // Optional trip planning (only used while "Factor in the weather" is on):
+  // a future date and a place. Blank = today's weather at the default location.
+  const [date, setDate] = useState("");
+  const [locationInput, setLocationInput] = useState(""); // what's typed
+  const [location, setLocation] = useState(""); // applied on Enter / blur / pick
+  const [place, setPlace] = useState(null); // exact city picked from the list: { label, lat, lon }
+  const [placeOptions, setPlaceOptions] = useState([]);
+  const [placeOpen, setPlaceOpen] = useState(false);
+  const [weatherInfo, setWeatherInfo] = useState(null); // { band, location, when, note }
   const [suggestions, setSuggestions] = useState([]);
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
+  // Paging: `seed` fixes the shuffled order so page 2 continues page 1; a new
+  // search (any filter change) starts over on page 1 with a fresh shuffle.
+  const [page, setPage] = useState(1);
+  const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1e9));
+  const [meta, setMeta] = useState({ total: 0, pages: 1, pageSize: 6 });
 
   const actions = useOutfitActions(suggestions);
+  const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
+  const maxDate = new Date(Date.now() + 15 * 86400000).toLocaleDateString("en-CA"); // forecasts reach ~16 days
+
+  const filterKey = JSON.stringify([occasion, factorWeather, date, location, place?.label ?? ""]);
+  const lastFilterKey = useRef(filterKey);
 
   useEffect(() => {
+    if (lastFilterKey.current !== filterKey) {
+      // Filters changed: back to page 1 with a new shuffle (this re-runs the effect).
+      lastFilterKey.current = filterKey;
+      setPage(1);
+      setSeed(Math.floor(Math.random() * 1e9));
+      return undefined;
+    }
+
     let cancelled = false;
     setStatus("loading");
     actions.resetRatings(); // suggestion indices are about to change under them
 
-    const params = {};
+    const params = { page, seed };
     if (occasion) params.occasion = occasion;
-    if (factorWeather) params.factor_weather = "true";
+    if (factorWeather) {
+      params.factor_weather = "true";
+      if (date) params.date = date;
+      if (place) {
+        params.location = place.label;
+        params.lat = place.lat;
+        params.lon = place.lon;
+      } else if (location.trim()) {
+        params.location = location.trim();
+      }
+    }
 
     apiClient
       .get("/outfits/suggest/", { params })
       .then((res) => {
         if (cancelled) return;
-        setSuggestions(Array.isArray(res.data) ? res.data : []);
+        // Response shape: { outfits, weather }. (Also accepts a bare array.)
+        const outfits = Array.isArray(res.data) ? res.data : res.data?.outfits;
+        setSuggestions(Array.isArray(outfits) ? outfits : []);
+        setWeatherInfo(Array.isArray(res.data) ? null : res.data?.weather ?? null);
+        if (!Array.isArray(res.data)) {
+          setMeta({
+            total: res.data?.total ?? outfits.length,
+            pages: res.data?.pages ?? 1,
+            pageSize: res.data?.page_size ?? 6,
+          });
+        }
         setStatus("ready");
       })
       .catch((err) => {
@@ -277,7 +361,44 @@ function ContextPanel() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [occasion, factorWeather]);
+  }, [filterKey, page, seed]);
+
+  function goToPage(p) {
+    setPage(p);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // City autocomplete: after a short pause in typing, ask the backend for
+  // matching cities (needs 3+ characters).
+  useEffect(() => {
+    const q = locationInput.trim();
+    if (place || q.length < 3) {
+      setPlaceOptions([]);
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      apiClient
+        .get("/outfits/places/", { params: { q } })
+        .then((res) => {
+          if (!cancelled) setPlaceOptions(Array.isArray(res.data) ? res.data : []);
+        })
+        .catch(() => {
+          if (!cancelled) setPlaceOptions([]);
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [locationInput, place]);
+
+  function pickPlace(p) {
+    setPlace(p);
+    setLocationInput(p.label);
+    setLocation(p.label);
+    setPlaceOpen(false);
+  }
 
   return (
     <div>
@@ -296,9 +417,78 @@ function ContextPanel() {
         <label className="outfit-toggle">
           <input type="checkbox" checked={factorWeather} onChange={(e) => setFactorWeather(e.target.checked)} />
           <span className="outfit-toggle-track" aria-hidden="true" />
-          Factor in today's weather
+          {factorWeather && (date || location) ? "Factor in the weather" : "Factor in today's weather"}
         </label>
       </div>
+
+      {factorWeather && (
+        <div className="outfit-controls">
+          <div className="outfit-field">
+            <label htmlFor="outfit-date">Date (optional)</label>
+            <input
+              id="outfit-date"
+              type="date"
+              value={date}
+              min={today}
+              max={maxDate}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+          <div className="outfit-field outfit-place">
+            <label htmlFor="outfit-location">Location (optional)</label>
+            <input
+              id="outfit-location"
+              type="text"
+              autoComplete="off"
+              placeholder="e.g. New York"
+              value={locationInput}
+              onChange={(e) => {
+                setLocationInput(e.target.value);
+                setPlace(null); // typing again drops the previous pick
+                setPlaceOpen(true);
+                if (!e.target.value.trim()) setLocation("");
+              }}
+              onFocus={() => setPlaceOpen(true)}
+              onBlur={() => {
+                setPlaceOpen(false);
+                if (!place) setLocation(locationInput);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  setPlaceOpen(false);
+                  if (!place) setLocation(locationInput);
+                }
+                if (e.key === "Escape") setPlaceOpen(false);
+              }}
+            />
+            {placeOpen && placeOptions.length > 0 && (
+              <ul className="outfit-place-list" role="listbox">
+                {placeOptions.map((p) => (
+                  <li
+                    key={`${p.label}-${p.lat}`}
+                    role="option"
+                    onMouseDown={(e) => {
+                      e.preventDefault(); // keep the input from blurring first
+                      pickPlace(p);
+                    }}
+                  >
+                    {p.label}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {factorWeather && weatherInfo && (weatherInfo.note || weatherInfo.band) && (
+        <p className="outfit-manual-hint">
+          {weatherInfo.note ||
+            `Weather: ${weatherInfo.band.toLowerCase()}${weatherInfo.location ? ` in ${weatherInfo.location}` : ""}${
+              weatherInfo.when ? ` on ${weatherInfo.when.slice(0, 10)}` : ""
+            }`}
+        </p>
+      )}
 
       {status === "loading" && <p className="closet-status">Finding outfits…</p>}
 
@@ -319,7 +509,16 @@ function ContextPanel() {
         </div>
       )}
 
+      {status === "ready" && meta.total > 0 && (
+        <p className="outfit-count">
+          Showing {(page - 1) * meta.pageSize + 1}–{(page - 1) * meta.pageSize + suggestions.length} of{" "}
+          {meta.total} outfits
+        </p>
+      )}
+
       <OutfitResultList outfits={suggestions} actions={actions} />
+
+      <Pagination page={page} pages={meta.pages} onChange={goToPage} />
     </div>
   );
 }
@@ -472,6 +671,8 @@ function ChatPanel() {
         occasion: res.data?.occasion ?? null,
         datetime: res.data?.datetime ?? null,
         weatherBand: res.data?.weather_band ?? null,
+        location: res.data?.location ?? null,
+        weatherNote: res.data?.weather_note ?? null,
       });
       setStatus("ready");
     } catch (err) {
@@ -527,11 +728,13 @@ function ChatPanel() {
 
       {status === "error" && <p className="closet-status closet-status-error">{errorMessage}</p>}
 
-      {status === "ready" && parsed && (parsed.occasion || parsed.datetime || parsed.weatherBand) && (
+      {status === "ready" && parsed && (parsed.occasion || parsed.datetime || parsed.weatherBand || parsed.location) && (
         <p className="outfit-manual-hint">
-          Read as: {[parsed.occasion, parsed.datetime, parsed.weatherBand].filter(Boolean).join(" · ")}
+          Read as: {[parsed.occasion, parsed.location, parsed.datetime, parsed.weatherBand].filter(Boolean).join(" · ")}
         </p>
       )}
+
+      {status === "ready" && parsed?.weatherNote && <p className="outfit-manual-hint">{parsed.weatherNote}</p>}
 
       {status === "ready" && suggestions.length === 0 && (
         <div className="closet-empty">
