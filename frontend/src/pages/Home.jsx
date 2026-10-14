@@ -20,6 +20,20 @@ function capitalize(str) {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
+// Occasion tags shown as a style line, e.g. "Casual / Athletic".
+const STYLE_LABELS = [
+  { value: "FORMAL", label: "Fancy" },
+  { value: "CASUAL", label: "Casual" },
+  { value: "ATHLETIC", label: "Athletic" },
+];
+
+function styleLine(occasions) {
+  if (!Array.isArray(occasions)) return "";
+  return STYLE_LABELS.filter((s) => occasions.includes(s.value))
+    .map((s) => s.label)
+    .join(" / ");
+}
+
 function ClosetCard({ item, cardState, onStartEdit, onCancelEdit, onDraftChange, onSaveEdit, onStartDelete, onCancelDelete, onConfirmDelete }) {
   const imageUrl = item.processed_image_url || item.image_url;
   const title = [item.color && capitalize(item.color), item.category_display]
@@ -57,6 +71,9 @@ function ClosetCard({ item, cardState, onStartEdit, onCancelEdit, onDraftChange,
             </>
           )}
         </p>
+        {styleLine(item.occasions) && (
+          <p className="closet-card-meta">{styleLine(item.occasions)}</p>
+        )}
         {item.brand && <p className="closet-card-meta">{item.brand}</p>}
         {item.notes && <p className="closet-card-notes">{item.notes}</p>}
 
@@ -82,6 +99,27 @@ function ClosetCard({ item, cardState, onStartEdit, onCancelEdit, onDraftChange,
               onChange={(e) => onDraftChange("draftColor", e.target.value)}
               disabled={saving}
             />
+            <div className="closet-card-style-picks" role="group" aria-label="Style">
+              {STYLE_LABELS.map((s) => (
+                <label key={s.value}>
+                  <input
+                    type="checkbox"
+                    checked={(cardState.draftOccasions ?? []).includes(s.value)}
+                    onChange={() => {
+                      const current = cardState.draftOccasions ?? [];
+                      onDraftChange(
+                        "draftOccasions",
+                        current.includes(s.value)
+                          ? current.filter((v) => v !== s.value)
+                          : [...current, s.value]
+                      );
+                    }}
+                    disabled={saving}
+                  />
+                  {s.label}
+                </label>
+              ))}
+            </div>
             {saveError && <p className="closet-card-field-error">{saveError}</p>}
             <div className="closet-card-edit-actions">
               <button
@@ -192,6 +230,7 @@ export default function Home() {
       editing: true,
       draftCategory: item.category,
       draftColor: item.color ?? "",
+      draftOccasions: item.occasions ?? [],
       saveError: null,
       confirmingDelete: false,
     });
@@ -214,6 +253,7 @@ export default function Home() {
       const res = await apiClient.patch(`/closet/items/${id}/`, {
         category: state.draftCategory,
         color: state.draftColor,
+        occasions: state.draftOccasions ?? [],
       });
       setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...res.data } : item)));
       patchCardState(id, { saving: false, editing: false });

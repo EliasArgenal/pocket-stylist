@@ -36,7 +36,10 @@ Reply with ONLY a JSON object with exactly these keys:
   "datetime": the local date and time the outfit is for as ISO 8601
     "YYYY-MM-DDTHH:MM" (no timezone), or null if no time is mentioned.
     If only a date is given, use 12:00. Resolve words like "tomorrow" or
-    "Friday" using the current date and time provided below.
+    "Friday" using the current date and time provided below. A date with no
+    year means its next upcoming occurrence.
+  "location": the city the outfit is for, as a plain place name such as
+    "New York" or "Paris", or null if no place is mentioned.
 Do not add any other keys or any explanation."""
 
 
@@ -53,7 +56,8 @@ def _client():
 
 def parse_outfit_request(message: str, now: datetime | None = None) -> dict:
     """
-    Returns {"occasion": str | None, "datetime": datetime | None}.
+    Returns {"occasion": str | None, "datetime": datetime | None,
+    "location": str | None}.
     `datetime` is timezone-aware, in settings.TIME_ZONE. Raises LLMError if
     the model can't be reached.
     """
@@ -94,4 +98,7 @@ def parse_outfit_request(message: str, now: datetime | None = None) -> dict:
         except ValueError:
             when = None
 
-    return {"occasion": occasion, "datetime": when}
+    location = data.get("location")
+    location = location.strip()[:100] if isinstance(location, str) and location.strip() else None
+
+    return {"occasion": occasion, "datetime": when, "location": location}

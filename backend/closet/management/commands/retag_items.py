@@ -5,7 +5,8 @@ auto-tagged in the first place.
 
 Usage:
     python manage.py retag_items            # only items missing occasions/weather_bands
-    python manage.py retag_items --all      # retag every item, even already-tagged ones
+    python manage.py retag_items --all      # retag every item; re-guesses pattern, occasions and
+                                            # weather (category and color are kept)
 
 Requires the same deps as closet/tagging.py (rembg, torch, transformers) --
 see that file's docstring for install instructions.
@@ -40,10 +41,16 @@ class Command(BaseCommand):
         self.stdout.write(f"Retagging {total} item(s)...")
         failures = 0
         for i, item in enumerate(queryset, start=1):
+            if options["all"]:
+                # tag_clothing_item only fills blanks, so clear the
+                # auto-guessed fields first. Category and color are kept.
+                item.pattern = ""
+                item.occasions = []
+                item.weather_bands = []
             try:
                 tag_clothing_item(item)
                 self.stdout.write(
-                    f"  [{i}/{total}] #{item.pk}: occasions={item.occasions} "
+                    f"  [{i}/{total}] #{item.pk}: pattern={item.pattern!r} occasions={item.occasions} "
                     f"weather_bands={item.weather_bands}"
                 )
             except Exception as exc:

@@ -14,6 +14,7 @@ matching the UI: an occasion picker that's always applied, plus a
 """
 
 import itertools
+import random
 
 from closet.models import ClothingItem
 from .colors import outfit_colors_ok
@@ -23,7 +24,7 @@ from .weather import get_current_weather_band
 
 # Upper bound on combos built before ranking, so a huge closet can't blow up
 # the product loop. Feedback ranking only reorders within this pool.
-MAX_CANDIDATES = 500
+MAX_CANDIDATES = 3000
 
 
 def _item_fits_context(item, occasion, weather_band) -> bool:
@@ -41,6 +42,18 @@ def _item_fits_context(item, occasion, weather_band) -> bool:
     if weather_band and item.weather_bands and weather_band not in item.weather_bands:
         return False
     return True
+
+
+def _styles_compatible(outfit_items) -> bool:
+    """
+    True if every tagged piece shares at least one style (CASUAL / FORMAL /
+    ATHLETIC) with the rest, so leggings never end up with dress shoes and a
+    blazer. Untagged pieces fit anything and are ignored.
+    """
+    tagged = [set(item.occasions) for item in outfit_items if item.occasions]
+    if len(tagged) < 2:
+        return True
+    return bool(set.intersection(*tagged))
 
 
 def _feedback_ranks(user) -> dict:
@@ -62,9 +75,10 @@ def _feedback_ranks(user) -> dict:
     return ranks
 
 
-def suggest_outfits(user, occasion=None, weather_band=None, factor_weather=False, limit=5):
+def suggest_outfits(user, occasion=None, weather_band=None, factor_weather=False, limit=5, seed=None):
     """
-    Return up to `limit` candidate outfits for `user`. Each outfit is a
+    Return up to `limit` candidate outfits for `user` (every valid outfit if
+    `limit` is None). Each outfit is a
     list of ClothingItem instances (one TOP, one BOTTOM, one SHOES, and
     optionally one OUTERWEAR).
 
@@ -81,6 +95,12 @@ def suggest_outfits(user, occasion=None, weather_band=None, factor_weather=False
     mainly for testing without depending on the real current temperature.
     Only has an effect when factor_weather=True; if factor_weather=True and
     weather_band isn't given, the live weather is looked up automatically.
+
+    Pieces in one outfit must also share a style (see _styles_compatible).
+
+    Candidates are shuffled so results aren't always built around the first
+    top in the closet. Pass the same `seed` to get the same order again
+    (used so page 2 continues page 1).
 
     Thumbs up/down feedback: combos the user has liked are listed first,
     unrated ones next, and disliked ones last (ranked lower, not hidden).
@@ -119,12 +139,16 @@ def suggest_outfits(user, occasion=None, weather_band=None, factor_weather=False
 
         if not outfit_colors_ok(outfit_items):
             continue  # colors clash, skip this combo
+        if not _styles_compatible(outfit_items):
+            continue  # e.g. athletic leggings with dress shoes
 
         candidates.append(outfit_items)
         if len(candidates) >= MAX_CANDIDATES:
             break
 
-    # Stable sort: within each feedback rank, original order is preserved.
+    random.Random(seed).shuffle(candidates)
+
+    # Stable sort: within each feedback rank, the shuffled order is preserved.
     ranks = _feedback_ranks(user)
     candidates.sort(key=lambda o: ranks.get(frozenset(i.id for i in o), 1))
-    return candidates[:limit]
+    return candidates if limit is None else candidates[:limit]
