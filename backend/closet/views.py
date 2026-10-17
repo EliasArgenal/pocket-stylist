@@ -23,6 +23,7 @@ class ClothingItemViewSet(viewsets.ModelViewSet): #viewset gives a list of actio
     """
     serializer_class = ClothingItemSerializer
     permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_queryset(self):
