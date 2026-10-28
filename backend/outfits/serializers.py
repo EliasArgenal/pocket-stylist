@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import serializers
 
 from closet.serializers import ClothingItemSerializer
@@ -10,7 +11,15 @@ class OutfitSerializer(serializers.ModelSerializer):
     # `items` stays a plain list of ids, which is what POST expects.
     item_details = ClothingItemSerializer(source="items", many=True, read_only=True)
 
+    color_combo = serializers.CharField(read_only=True)
+
     class Meta:
         model = Outfit
-        fields = ["id", "owner", "items", "item_details", "name", "occasion", "weather_context", "rating", "feedback", "created_at"]
-        read_only_fields = ["id", "owner", "created_at"]
+        fields = ["id", "owner", "items", "item_details", "name", "occasion", "weather_context", "rating", "feedback", "removed", "removed_at", "dislike_reason", "color_combo", "created_at"]
+        read_only_fields = ["id", "owner", "removed_at", "color_combo", "created_at"]
+
+    def update(self, instance, validated_data):
+        # Stamp removed_at when an outfit flips to removed (and clear it if restored).
+        if "removed" in validated_data:
+            validated_data["removed_at"] = timezone.now() if validated_data["removed"] else None
+        return super().update(instance, validated_data)
