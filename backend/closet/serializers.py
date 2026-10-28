@@ -31,6 +31,7 @@ class ClothingItemSerializer(serializers.ModelSerializer):
             "pattern",
             "brand",
             "notes",
+            "quantity",
             "occasions",
             "weather_bands",
             "created_at",
