@@ -9,6 +9,7 @@ class ClothingItem(models.Model):
         SHOES = "SHOES", "Shoes"
         OUTERWEAR = "OUTERWEAR", "Outerwear"
         ACCESSORY = "ACCESSORY", "Accessory"
+        SOCKS = "SOCKS", "Socks"
 
     class Occasion(models.TextChoices):
         CASUAL = "CASUAL", "Casual"
@@ -37,6 +38,7 @@ class ClothingItem(models.Model):
         blank=False,
         null=False,
     )
+    quantity = models.PositiveIntegerField(default=1)
     color = models.CharField(max_length=50, blank=True)
     pattern = models.CharField(max_length=50, blank=True)
     brand = models.CharField(max_length=100, blank=True)
