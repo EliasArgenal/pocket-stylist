@@ -40,10 +40,24 @@ class Outfit(models.Model):
         blank=True,  # empty until the user actually reacts to the outfit
     )
     feedback = models.TextField(blank=True)
+    # Soft-remove: when the user answers "Remove this outfit?" with yes, we keep
+    # the row (instead of deleting it) so it can stay hidden for good and so
+    # repeated dislikes of the same color combo can be counted.
+    removed = models.BooleanField(default=False)
+    removed_at = models.DateTimeField(null=True, blank=True)
+    # Why the user disliked it (optional free text from the thumbs-down popup).
+    dislike_reason = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-created_at"]
+
+    @property
+    def color_combo(self):
+        """Order-independent color combo, e.g. "black+blue+white". Used to count
+        dislikes per combo. Reads the prefetched items, so no extra queries."""
+        colors = {(i.color or "").strip().lower() for i in self.items.all()}
+        return "+".join(sorted(c for c in colors if c))
 
     def __str__(self):
         return f"Outfit #{self.pk} for {self.owner}"
