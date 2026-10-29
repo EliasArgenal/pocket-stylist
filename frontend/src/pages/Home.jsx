@@ -13,6 +13,7 @@ const CATEGORY_OPTIONS = [
   { value: "SHOES", label: "Shoes" },
   { value: "OUTERWEAR", label: "Outerwear" },
   { value: "ACCESSORY", label: "Accessory" },
+  { value: "SOCKS", label: "Socks" },
 ];
 
 function capitalize(str) {
@@ -64,6 +65,12 @@ function ClosetCard({ item, cardState, onStartEdit, onCancelEdit, onDraftChange,
         <p className="closet-card-name">{title || "Untitled item"}</p>
         <p className="closet-card-meta">
           {item.category_display}
+          {item.category === "SOCKS" && (
+            <>
+              <span className="dot">·</span>
+              <span className="closet-card-qty">x{item.quantity ?? 1}</span>
+            </>
+          )}
           {item.pattern && (
             <>
               <span className="dot">·</span>
@@ -91,6 +98,19 @@ function ClosetCard({ item, cardState, onStartEdit, onCancelEdit, onDraftChange,
                 </option>
               ))}
             </select>
+            {cardState.draftCategory === "SOCKS" && (
+              <input
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                aria-label="Quantity"
+                placeholder="Quantity"
+                value={cardState.draftQuantity}
+                onChange={(e) => onDraftChange("draftQuantity", e.target.value)}
+                disabled={saving}
+              />
+            )}
             <input
               type="text"
               aria-label="Color"
@@ -230,6 +250,7 @@ export default function Home() {
       editing: true,
       draftCategory: item.category,
       draftColor: item.color ?? "",
+      draftQuantity: String(item.quantity ?? 1),
       draftOccasions: item.occasions ?? [],
       saveError: null,
       confirmingDelete: false,
@@ -248,13 +269,25 @@ export default function Home() {
     const state = cardStates[id];
     if (!state) return;
 
+    // Quantity only applies to socks. The backend field allows 0, so the
+    // "whole number, at least 1" rule is checked here before sending.
+    const body = {
+      category: state.draftCategory,
+      color: state.draftColor,
+      occasions: state.draftOccasions ?? [],
+    };
+    if (state.draftCategory === "SOCKS") {
+      const qty = Number(state.draftQuantity);
+      if (!Number.isInteger(qty) || qty < 1) {
+        patchCardState(id, { saveError: "Quantity must be a whole number of at least 1." });
+        return;
+      }
+      body.quantity = qty;
+    }
+
     patchCardState(id, { saving: true, saveError: null });
     try {
-      const res = await apiClient.patch(`/closet/items/${id}/`, {
-        category: state.draftCategory,
-        color: state.draftColor,
-        occasions: state.draftOccasions ?? [],
-      });
+      const res = await apiClient.patch(`/closet/items/${id}/`, body);
       setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...res.data } : item)));
       patchCardState(id, { saving: false, editing: false });
       showToast("Item updated.", "success");
