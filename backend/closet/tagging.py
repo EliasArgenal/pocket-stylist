@@ -96,6 +96,7 @@ _CATEGORY_PROMPTS = {
     "SHOES":     ["a photo of shoes", "a photo of sneakers or boots"],
     "OUTERWEAR": ["a photo of a jacket", "a photo of a coat"],
     "ACCESSORY": ["a photo of an accessory", "a photo of a hat, bag, or belt"],
+    "SOCKS":     ["a photo of a pair of socks", "a photo of ankle or crew socks"],
 }
 
 _COLOR_LABELS = [
