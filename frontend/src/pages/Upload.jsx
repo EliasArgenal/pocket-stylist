@@ -30,6 +30,7 @@ const CATEGORY_OPTIONS = [
   { value: "SHOES", label: "Shoes" },
   { value: "OUTERWEAR", label: "Outerwear" },
   { value: "ACCESSORY", label: "Accessory" },
+  { value: "SOCKS", label: "Socks" },
 ];
 
 const MAX_BATCH = 10;
@@ -167,10 +168,22 @@ export default function Upload() {
   const [previewUrl, setPreviewUrl] = useState(null);
   const [category, setCategory] = useState("");
   const [color, setColor] = useState("");
+  // Kept as a string so the field can be cleared while typing; it's
+  // parsed and checked (whole number, >= 1) on submit. Only used when
+  // the category is SOCKS.
+  const [quantity, setQuantity] = useState("1");
   const [submitting, setSubmitting] = useState(false);
   const [submitErrors, setSubmitErrors] = useState([]); // array of display strings
 
   const { showToast } = useToast();
+
+  const isSocks = category === "SOCKS";
+
+  function stepQuantity(delta) {
+    const current = parseInt(quantity, 10);
+    const base = Number.isNaN(current) ? 1 : current;
+    setQuantity(String(Math.max(1, base + delta)));
+  }
 
   function handleFileChange(e) {
     const selected = e.target.files?.[0] ?? null;
@@ -189,11 +202,25 @@ export default function Upload() {
       return;
     }
 
+    // The backend's quantity field is a PositiveIntegerField, which
+    // allows 0 -- so the "at least 1" rule is enforced here.
+    let quantityValue = 1;
+    if (isSocks) {
+      quantityValue = Number(quantity);
+      if (!Number.isInteger(quantityValue) || quantityValue < 1) {
+        setSubmitErrors(["Quantity must be a whole number of at least 1."]);
+        return;
+      }
+    }
+
     const formData = new FormData();
     formData.append("image", file);
     // Category is optional too — if left on "Auto-detect", the backend
     // works it out from the photo. A category picked here always wins.
     if (category) formData.append("category", category);
+    // Quantity only applies to socks (a pair count); everything else
+    // keeps the backend default of 1.
+    if (isSocks) formData.append("quantity", String(quantityValue));
     // Color is optional — the backend auto-fills it from the photo if
     // left blank, so only send it when the user actually typed one.
     if (color) formData.append("color", color);
@@ -272,6 +299,42 @@ export default function Upload() {
             ))}
           </select>
         </div>
+
+        {isSocks && (
+          <div className="upload-field">
+            <label htmlFor="upload-quantity">Quantity</label>
+            <div className="upload-qty">
+              <button
+                type="button"
+                className="upload-qty-btn"
+                aria-label="Decrease quantity"
+                onClick={() => stepQuantity(-1)}
+                disabled={submitting || (parseInt(quantity, 10) || 1) <= 1}
+              >
+                −
+              </button>
+              <input
+                id="upload-quantity"
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                disabled={submitting}
+              />
+              <button
+                type="button"
+                className="upload-qty-btn"
+                aria-label="Increase quantity"
+                onClick={() => stepQuantity(1)}
+                disabled={submitting}
+              >
+                +
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="upload-field">
           <label htmlFor="upload-color">Color (optional)</label>
