@@ -13,6 +13,9 @@ const OCCASION_OPTIONS = [
   { value: "ATHLETIC", label: "Athletic" },
 ];
 
+// Max length of the optional "Why don't you like it?" note (backend field is a TextField).
+const DISLIKE_REASON_MAX = 200;
+
 const MODES = [
   { value: "context", label: "Context-assisted" },
   { value: "manual", label: "Manual" },
@@ -44,7 +47,7 @@ function OutfitItemTile({ item }) {
   );
 }
 
-function OutfitCard({ outfit, name, onNameChange, ratingState, onRate, onConfirmRemoval, onDeclineRemoval }) {
+function OutfitCard({ outfit, name, onNameChange, ratingState, onRate, onConfirmRemoval, onReasonChange, onSubmitRemoval, onDeclineRemoval }) {
   const saving = ratingState?.saving ?? false;
   const saved = ratingState?.saved ?? null;
   const locked = saving || saved !== null;
@@ -52,6 +55,11 @@ function OutfitCard({ outfit, name, onNameChange, ratingState, onRate, onConfirm
   const awaitingRemovalChoice = ratingState?.promptRemoval === true;
   const removing = ratingState?.removing ?? false;
   const removed = ratingState?.removed ?? false;
+  const askingReason = ratingState?.askingReason === true;
+  const reason = ratingState?.reason ?? "";
+
+  // Removed outfits disappear from the page right away.
+  if (removed) return null;
 
   return (
     <article className="outfit-card">
@@ -92,31 +100,68 @@ function OutfitCard({ outfit, name, onNameChange, ratingState, onRate, onConfirm
           👎
         </button>
 
-        {saved && !awaitingRemovalChoice && !removed && (
+        {saved && !awaitingRemovalChoice && (
           <span className="outfit-feedback-note">
             Saved as "{ratingState.savedName || "Custom Outfit"}"
           </span>
         )}
-        {removed && <span className="outfit-feedback-note">Removed</span>}
         {ratingState?.error && (
           <span className="outfit-feedback-note outfit-feedback-note-error">{ratingState.error}</span>
         )}
       </div>
 
-      {awaitingRemovalChoice && (
+      {awaitingRemovalChoice && !askingReason && (
         <div className="outfit-removal-confirm" role="alertdialog" aria-label="Remove this outfit?">
           <p className="outfit-removal-text">Remove this outfit?</p>
           <div className="outfit-removal-actions">
             <button
               type="button"
               className="outfit-removal-btn outfit-removal-btn-confirm"
-              disabled={removing}
               onClick={onConfirmRemoval}
             >
-              {removing ? "Removing…" : "Yes, remove"}
+              Yes, remove
             </button>
-            <button type="button" className="outfit-removal-btn" disabled={removing} onClick={onDeclineRemoval}>
+            <button type="button" className="outfit-removal-btn" onClick={onDeclineRemoval}>
               No, keep it
+            </button>
+          </div>
+        </div>
+      )}
+
+      {awaitingRemovalChoice && askingReason && (
+        <div className="outfit-removal-confirm" role="alertdialog" aria-label="Why don't you like it?">
+          <label className="outfit-removal-text" htmlFor="dislike-reason">
+            Why don't you like it? <span className="outfit-removal-optional">(optional)</span>
+          </label>
+          <textarea
+            id="dislike-reason"
+            className="outfit-reason-input"
+            rows={3}
+            maxLength={DISLIKE_REASON_MAX}
+            placeholder="e.g. the colors clash"
+            value={reason}
+            disabled={removing}
+            onChange={(e) => onReasonChange(e.target.value)}
+          />
+          <p className="outfit-reason-count">
+            {reason.length}/{DISLIKE_REASON_MAX}
+          </p>
+          <div className="outfit-removal-actions">
+            <button
+              type="button"
+              className="outfit-removal-btn outfit-removal-btn-confirm"
+              disabled={removing}
+              onClick={() => onSubmitRemoval(reason)}
+            >
+              {removing ? "Removing…" : "Remove"}
+            </button>
+            <button
+              type="button"
+              className="outfit-removal-btn"
+              disabled={removing}
+              onClick={() => onSubmitRemoval("")}
+            >
+              Skip
             </button>
           </div>
           {ratingState?.removeError && (
@@ -192,24 +237,51 @@ function useOutfitActions(outfits) {
     }
   }
 
-  async function handleConfirmRemoval(index) {
+  // Step 1: "Yes, remove" -> swap the popup for the "Why don't you like it?" box.
+  function handleConfirmRemoval(index) {
+    setRatings((prev) => ({
+      ...prev,
+      [index]: { ...prev[index], askingReason: true, reason: "", removeError: null },
+    }));
+  }
+
+  function handleReasonChange(index, value) {
+    setRatings((prev) => ({ ...prev, [index]: { ...prev[index], reason: value } }));
+  }
+
+  // Step 2: Remove (with a reason) or Skip (reason ""). Both soft-remove the
+  // outfit with PATCH. The card is hidden immediately; if the request
+  // fails it comes back with an error so nothing is silently lost.
+  async function handleSubmitRemoval(index, reason) {
     const current = ratings[index];
     if (!current?.outfitId) return;
+    const dislikeReason = (reason || "").trim().slice(0, DISLIKE_REASON_MAX);
 
-    setRatings((prev) => ({ ...prev, [index]: { ...prev[index], removing: true, removeError: null } }));
+    setRatings((prev) => ({
+      ...prev,
+      [index]: { ...prev[index], removing: true, removeError: null, removed: true },
+    }));
 
     try {
-      await apiClient.delete(`/outfits/${current.outfitId}/`);
+      await apiClient.patch(`/outfits/${current.outfitId}/`, {
+        removed: true,
+        dislike_reason: dislikeReason,
+      });
       setRatings((prev) => ({
         ...prev,
-        [index]: { ...prev[index], removing: false, promptRemoval: false, removed: true },
+        [index]: { ...prev[index], removing: false, promptRemoval: false, askingReason: false },
       }));
       showToast("Outfit removed.", "success");
     } catch (err) {
       console.error("Failed to remove outfit:", err);
       setRatings((prev) => ({
         ...prev,
-        [index]: { ...prev[index], removing: false, removeError: "Couldn't remove this outfit." },
+        [index]: {
+          ...prev[index],
+          removing: false,
+          removed: false,
+          removeError: "Couldn't remove this outfit. Try again.",
+        },
       }));
       showToast("Couldn't remove outfit.", "error");
     }
@@ -219,7 +291,17 @@ function useOutfitActions(outfits) {
     setRatings((prev) => ({ ...prev, [index]: { ...prev[index], promptRemoval: false } }));
   }
 
-  return { ratings, names, setName, handleRate, handleConfirmRemoval, handleDeclineRemoval, resetRatings };
+  return {
+    ratings,
+    names,
+    setName,
+    handleRate,
+    handleConfirmRemoval,
+    handleReasonChange,
+    handleSubmitRemoval,
+    handleDeclineRemoval,
+    resetRatings,
+  };
 }
 
 function OutfitResultList({ outfits, actions }) {
@@ -235,6 +317,8 @@ function OutfitResultList({ outfits, actions }) {
           ratingState={actions.ratings[index]}
           onRate={(rating) => actions.handleRate(index, rating)}
           onConfirmRemoval={() => actions.handleConfirmRemoval(index)}
+          onReasonChange={(value) => actions.handleReasonChange(index, value)}
+          onSubmitRemoval={(reason) => actions.handleSubmitRemoval(index, reason)}
           onDeclineRemoval={() => actions.handleDeclineRemoval(index)}
         />
       ))}
