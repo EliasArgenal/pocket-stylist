@@ -1,5 +1,11 @@
 # TODO (Andres): ClothingItemViewSet — handle upload/list/retrieve and call
 # into tagging.py on create.
+import base64
+import io
+import requests
+
+from .link_reader import read_product_link
+from .tagging import remove_background, classify_attributes
 
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
@@ -33,6 +39,80 @@ class ClothingItemViewSet(viewsets.ModelViewSet): #viewset gives a list of actio
         tag_clothing_item(item)
 
         item.refresh_from_db()
+
+    @action(detail=False, methods=["post"])
+    def from_link(self, request):
+        """
+        Parses a product URL, downloads the image, strips the background, and runs CLIP.
+        Returns pre-filled data WITHOUT saving to the DB.
+        """
+        url = request.data.get("url")
+        if not url:
+            return Response(
+                {"message": "URL is required"}, 
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # 1. Scrape the link
+        link_data = read_product_link(url)
+        
+        # 2. Fallback if we couldn't find an image (e.g., Amazon/Abercrombie block)
+        if not link_data.get("image_url"):
+            return Response({
+                "success": False,
+                "message": "Couldn't read this link, fill in manually",
+                "prefill": {
+                    "name": link_data.get("name"),
+                    "category": None,
+                    "color": link_data.get("color"),
+                    "brand": link_data.get("brand"),
+                    "image_base64": None
+                }
+            }, status=status.HTTP_200_OK)
+
+        try:
+            # 3. Download the image
+            img_response = requests.get(link_data["image_url"], timeout=10)
+            img_response.raise_for_status()
+            
+            # 4. Run rembg (strip background)
+            processed_img = remove_background(img_response.content)
+
+            # 5. Run CLIP tagger
+            attrs = classify_attributes(processed_img)
+
+            # 6. Convert the processed image to Base64 for the frontend
+            buffered = io.BytesIO()
+            processed_img.save(buffered, format="PNG")
+            img_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
+            
+            # 7. Return pre-filled data
+            return Response({
+                "success": True,
+                "message": "Successfully parsed link",
+                "prefill": {
+                    "name": link_data.get("name"),
+                    "category": attrs.get("category"),
+                    # If CLIP failed but the site had a color, use the site's color
+                    "color": attrs.get("color") or link_data.get("color"),
+                    "brand": link_data.get("brand") or attrs.get("brand"),
+                    "image_base64": f"data:image/png;base64,{img_str}"
+                }
+            }, status=status.HTTP_200_OK)
+
+        except Exception as e:
+            # If image download or rembg fails, fail gracefully
+            return Response({
+                "success": False,
+                "message": f"Couldn't process image: {str(e)}",
+                "prefill": {
+                    "name": link_data.get("name"),
+                    "category": None,
+                    "color": link_data.get("color"),
+                    "brand": link_data.get("brand"),
+                    "image_base64": None
+                }
+            }, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["post"])
     def retag(self, request, pk=None):
