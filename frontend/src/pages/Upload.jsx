@@ -33,6 +33,309 @@ const CATEGORY_OPTIONS = [
   { value: "SOCKS", label: "Socks" },
 ];
 
+const LINK_FAIL_NOTE = "Couldn't read this link — enter details manually.";
+
+// "Add from link": paste a product URL -> POST /closet/items/from_link/ (the
+// backend scrapes the page, cuts out the background and guesses the tags, but
+// does NOT save anything) -> confirm step where every field is editable ->
+// Save goes through the normal create endpoint (POST /closet/items/).
+//
+// steps: "input" -> "loading" -> "confirm"
+// When the link can't be read, "confirm" is shown with no photo and a note,
+// so the user picks a photo themselves and fills the details in by hand.
+function LinkUpload() {
+  const navigate = useNavigate();
+  const { showToast } = useToast();
+
+  const [step, setStep] = useState("input");
+  const [url, setUrl] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const [note, setNote] = useState(""); // shown on the confirm step when the link failed
+
+  // Confirm-step fields.
+  const [imageData, setImageData] = useState(null); // data: URL from the backend, or null
+  const [manualFile, setManualFile] = useState(null); // used only when there's no imageData
+  const [manualPreview, setManualPreview] = useState(null);
+  const [category, setCategory] = useState("");
+  const [color, setColor] = useState("");
+  const [brand, setBrand] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [saving, setSaving] = useState(false);
+  const [saveErrors, setSaveErrors] = useState([]);
+
+  const isSocks = category === "SOCKS";
+
+  function reset() {
+    if (manualPreview) URL.revokeObjectURL(manualPreview);
+    setStep("input");
+    setUrl("");
+    setLinkError("");
+    setNote("");
+    setImageData(null);
+    setManualFile(null);
+    setManualPreview(null);
+    setCategory("");
+    setColor("");
+    setBrand("");
+    setQuantity("1");
+    setSaveErrors([]);
+  }
+
+  async function handleRead(e) {
+    e.preventDefault();
+    const trimmed = url.trim();
+    if (!/^https?:\/\/\S+$/i.test(trimmed)) {
+      setLinkError("Paste a full product link starting with http:// or https://");
+      return;
+    }
+    setLinkError("");
+    setStep("loading");
+
+    let prefill = null;
+    let ok = false;
+    try {
+      const res = await apiClient.post("/closet/items/from_link/", { url: trimmed });
+      prefill = res.data?.prefill ?? null;
+      ok = res.data?.success === true && !!prefill?.image_base64;
+    } catch (err) {
+      console.error("from_link failed:", err);
+    }
+
+    // Pre-fill whatever came back, even on a partial failure (the site's
+    // color/brand are still useful). The category only counts if it is one
+    // of the real enum values.
+    const cat = (prefill?.category || "").toUpperCase();
+    setCategory(CATEGORY_OPTIONS.some((o) => o.value === cat) ? cat : "");
+    setColor(prefill?.color ? String(prefill.color) : "");
+    setBrand(prefill?.brand ? String(prefill.brand) : "");
+    setImageData(ok ? prefill.image_base64 : null);
+    setNote(ok ? "" : LINK_FAIL_NOTE);
+    setStep("confirm");
+  }
+
+  function handleManualFile(e) {
+    const selected = e.target.files?.[0] ?? null;
+    setManualFile(selected);
+    if (manualPreview) URL.revokeObjectURL(manualPreview);
+    setManualPreview(selected ? URL.createObjectURL(selected) : null);
+  }
+
+  async function handleSave(e) {
+    e.preventDefault();
+    setSaveErrors([]);
+
+    if (!imageData && !manualFile) {
+      setSaveErrors(["Please choose a photo."]);
+      return;
+    }
+
+    let quantityValue = 1;
+    if (isSocks) {
+      quantityValue = Number(quantity);
+      if (!Number.isInteger(quantityValue) || quantityValue < 1) {
+        setSaveErrors(["Quantity must be a whole number of at least 1."]);
+        return;
+      }
+    }
+
+    setSaving(true);
+    try {
+      // The cleaned photo arrives as a base64 data URL; turn it back into a
+      // real file so the normal multipart create endpoint can take it.
+      let imageFile = manualFile;
+      if (imageData) {
+        const blob = await (await fetch(imageData)).blob();
+        imageFile = new File([blob], "from-link.png", { type: blob.type || "image/png" });
+      }
+
+      const formData = new FormData();
+      formData.append("image", imageFile);
+      // Blank category/color are simply left out -- the backend auto-detects them.
+      if (category) formData.append("category", category);
+      if (color.trim()) formData.append("color", color.trim());
+      if (brand.trim()) formData.append("brand", brand.trim());
+      if (isSocks) formData.append("quantity", String(quantityValue));
+
+      await apiClient.post("/closet/items/", formData);
+      showToast("Item added to your closet.", "success");
+      navigate("/");
+    } catch (err) {
+      console.error("Failed to save item from link:", err);
+      if (err.response?.status === 401) {
+        setSaveErrors(["Not authenticated — set VITE_API_TOKEN in your .env (see src/api/client.js)."]);
+      } else if (err.response?.status === 400) {
+        const messages = extractFieldErrors(err.response.data);
+        setSaveErrors(messages.length > 0 ? messages : ["Something went wrong adding this item."]);
+      } else {
+        setSaveErrors(["Something went wrong adding this item. Check the console for details."]);
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="upload-form upload-link">
+      <div className="upload-header">
+        <h2>Add from link</h2>
+        <p className="upload-subtitle">
+          Paste a product link and we'll pull in the photo and details. You can fix
+          anything before saving.
+        </p>
+      </div>
+
+      {(step === "input" || step === "loading") && (
+        <form onSubmit={handleRead} className="upload-link-form">
+          <div className="upload-field">
+            <label htmlFor="upload-link-url">Product link</label>
+            <div className="upload-link-row">
+              <input
+                id="upload-link-url"
+                type="text"
+                inputMode="url"
+                placeholder="https://store.com/products/blue-shirt"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                disabled={step === "loading"}
+              />
+              <button
+                type="submit"
+                className="upload-submit"
+                disabled={step === "loading" || !url.trim()}
+              >
+                {step === "loading" ? "Reading…" : "Read link"}
+              </button>
+            </div>
+          </div>
+
+          {linkError && <p className="upload-note upload-note-error">{linkError}</p>}
+
+          {step === "loading" && (
+            <div className="upload-progress" role="status" aria-live="polite">
+              <span className="upload-spinner" aria-hidden="true" />
+              <span>Reading the link and cleaning up the photo — this can take several seconds…</span>
+            </div>
+          )}
+        </form>
+      )}
+
+      {step === "confirm" && (
+        <form onSubmit={handleSave} className="upload-link-form">
+          {note && <p className="upload-note upload-note-error" role="status">{note}</p>}
+
+          <div className="upload-field">
+            <label htmlFor="upload-link-photo">Photo</label>
+            <div className="upload-dropzone">
+              {imageData || manualPreview ? (
+                <img
+                  src={imageData || manualPreview}
+                  alt="Item preview"
+                  className="upload-preview"
+                />
+              ) : (
+                <span className="upload-dropzone-hint">No photo yet</span>
+              )}
+              {!imageData && (
+                <input
+                  id="upload-link-photo"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleManualFile}
+                  disabled={saving}
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="upload-field">
+            <label htmlFor="upload-link-category">Category</label>
+            <select
+              id="upload-link-category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              disabled={saving}
+            >
+              <option value="">Auto-detect</option>
+              {CATEGORY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="upload-field">
+            <label htmlFor="upload-link-color">Color</label>
+            <input
+              id="upload-link-color"
+              type="text"
+              placeholder="e.g. Navy — leave blank to auto-detect"
+              value={color}
+              onChange={(e) => setColor(e.target.value)}
+              disabled={saving}
+            />
+          </div>
+
+          <div className="upload-field">
+            <label htmlFor="upload-link-brand">Brand (optional)</label>
+            <input
+              id="upload-link-brand"
+              type="text"
+              value={brand}
+              onChange={(e) => setBrand(e.target.value)}
+              disabled={saving}
+            />
+          </div>
+
+          {isSocks && (
+            <div className="upload-field">
+              <label htmlFor="upload-link-quantity">Quantity</label>
+              <div className="upload-qty">
+                <input
+                  id="upload-link-quantity"
+                  type="number"
+                  min="1"
+                  step="1"
+                  inputMode="numeric"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  disabled={saving}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="upload-link-actions">
+            <button type="submit" className="upload-submit" disabled={saving}>
+              {saving ? "Saving…" : "Save to Closet"}
+            </button>
+            <button type="button" className="upload-secondary-btn" onClick={reset} disabled={saving}>
+              Start over
+            </button>
+          </div>
+
+          {saving && (
+            <div className="upload-progress" role="status" aria-live="polite">
+              <span className="upload-spinner" aria-hidden="true" />
+              <span>Saving to your closet…</span>
+            </div>
+          )}
+
+          {saveErrors.length > 0 && (
+            <ul className="upload-error-list" role="alert">
+              {saveErrors.map((msg, i) => (
+                <li key={i} className="upload-note upload-note-error">
+                  {msg}
+                </li>
+              ))}
+            </ul>
+          )}
+        </form>
+      )}
+    </section>
+  );
+}
+
 const MAX_BATCH = 10;
 
 // Batch import: pick up to 10 photos, they upload one at a time (so the
@@ -369,6 +672,8 @@ export default function Upload() {
           </ul>
         )}
       </form>
+
+      <LinkUpload />
 
       <BatchUpload />
     </div>
