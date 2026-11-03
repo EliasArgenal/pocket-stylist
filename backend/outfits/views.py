@@ -2,6 +2,7 @@ from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.utils import timezone
 from rest_framework import viewsets, permissions, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -9,7 +10,7 @@ from rest_framework.response import Response
 from closet.serializers import ClothingItemSerializer
 from .models import Outfit
 from .serializers import OutfitSerializer
-from .matching import suggest_outfits
+from .matching import best_next_buy, suggest_outfits
 from .text_request import LLMError, parse_outfit_request
 from .weather import get_current_weather_band, resolve_forecast, search_places
 
@@ -46,6 +47,7 @@ class OutfitViewSet(viewsets.ModelViewSet):
     create:  POST /api/outfits/           (response includes prompt_removal)
     destroy: DELETE /api/outfits/<id>/
     suggest: GET  /api/outfits/suggest/   (candidates only, nothing saved)
+    best_next_buy: GET /api/outfits/best_next_buy/  (top 3 items that unlock the most outfits)
     places:  GET  /api/outfits/places/?q=  (city autocomplete)
     suggest_from_text: POST /api/outfits/suggest_from_text/  {"message": "..."}
     """
@@ -54,6 +56,10 @@ class OutfitViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = Outfit.objects.filter(owner=self.request.user).prefetch_related("items")
+        # Removed outfits stay in the database (for hiding + dislike learning)
+        # but never show up in lists. Detail routes still find them.
+        if self.action == "list":
+            qs = qs.filter(removed=False)
         # Optional ?rating=UP|DOWN, e.g. the Saved Outfits page uses ?rating=UP.
         rating = self.request.query_params.get("rating")
         if rating:
@@ -73,6 +79,23 @@ class OutfitViewSet(viewsets.ModelViewSet):
         data = dict(serializer.data)
         data["prompt_removal"] = serializer.instance.rating == Outfit.Rating.DOWN
         return Response(data, status=status.HTTP_201_CREATED)
+
+    def perform_destroy(self, instance):
+        # Deleting a thumbs-down outfit just marks it removed, so it stays
+        # hidden for good and still counts toward dislike learning. Anything
+        # else (e.g. a saved thumbs-up outfit) is deleted for real.
+        if instance.rating == Outfit.Rating.DOWN:
+            instance.removed = True
+            instance.removed_at = timezone.now()
+            instance.save(update_fields=["removed", "removed_at"])
+        else:
+            instance.delete()
+
+    @action(detail=False, methods=["get"])
+    def best_next_buy(self, request):
+        """GET /api/outfits/best_next_buy/ -> the top 3 items to buy next,
+        i.e. the ones that unlock the most new outfits."""
+        return Response({"suggestions": best_next_buy(request.user)})
 
     @action(detail=False, methods=["get"])
     def places(self, request):
