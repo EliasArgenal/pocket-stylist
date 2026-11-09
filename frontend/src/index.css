@@ -1036,3 +1036,70 @@ main {
   background: var(--color-surface);
   color: var(--color-ink);
 }
+
+/* ---- Best next buy ---- */
+
+.buy-subtitle {
+  margin: -0.75rem 0 1.5rem;
+}
+
+.buy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1.5rem;
+}
+
+.buy-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.buy-card-rank {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.buy-card-swatch {
+  height: 110px;
+  background: var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.buy-card-body {
+  padding: 0.9rem 1rem 1rem;
+}
+
+.buy-card-title {
+  margin: 0 0 0.3rem;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: var(--color-ink);
+}
+
+.buy-card-unlock {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--color-ink-soft);
+}
+
+.buy-card-unlock strong {
+  color: var(--color-accent-ink);
+}
+
+.closet-empty-sub {
+  font-size: 0.85rem;
+}
