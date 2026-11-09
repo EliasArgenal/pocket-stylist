@@ -115,14 +115,16 @@ def _disliked_color_counts(user) -> Counter:
     return Counter(_color_key(o.items.all()) for o in disliked)
 
 
-def _generate_combos(tops, bottoms, shoes, outerwear, cap=None, skip=None):
+def _generate_combos(tops, bottoms, shoes, outerwear, cap=None, skip=None, jacket_optional=True):
     """
     Every valid outfit built from the given lists: one top + bottom + shoes,
     jacket optional, with colors and styles compatible. `skip` is a set of
     item-id frozensets to leave out (removed outfits); `cap` stops early.
     Shared by suggest_outfits and best_next_buy so both use the same rules.
     """
-    outerwear_choices = list(outerwear) + [None]  # None = no jacket (optional)
+    # None = no jacket (optional). jacket_optional=False forces a jacket, used
+    # to count only the outfits a new jacket adds.
+    outerwear_choices = list(outerwear) + ([None] if jacket_optional else [])
     count = 0
     for top, bottom, shoe, jacket in itertools.product(tops, bottoms, shoes, outerwear_choices):
         outfit_items = [top, bottom, shoe]
@@ -221,7 +223,43 @@ def suggest_outfits(user, occasion=None, weather_band=None, factor_weather=False
 
 def best_next_buy(user, top_n=3):
     """
-    v1 (brute force): for every category x basic color the user doesn't own
+    v2 (fast): same answer as best_next_buy_slow, much less work. A pretend
+    item only creates NEW outfits that contain it, so instead of rebuilding
+    every outfit for every candidate we only build the ones with the pretend
+    item in them (it x the user's existing items in the other categories).
+    Returns the top `top_n` as [{"category", "color", "new_outfits"}].
+    """
+    items = list(ClothingItem.objects.filter(owner=user))
+    by_cat = {cat: [i for i in items if i.category == cat] for cat in BEST_BUY_CATEGORIES}
+
+    results = []
+    for cat in BEST_BUY_CATEGORIES:
+        owned_colors = {(i.color or "").strip().lower() for i in by_cat[cat]}
+        for color in BEST_BUY_COLORS:
+            if color in owned_colors:
+                continue  # they already own this exact type
+            ghost = ClothingItem(owner=user, category=cat, color=color)  # never saved
+            # The pretend item is the only one in its category, so every combo
+            # built here contains it. For a jacket, require it (a combo with no
+            # jacket already existed and isn't new).
+            lists = {**by_cat, cat: [ghost]}
+            new = sum(1 for _ in _generate_combos(
+                lists[ClothingItem.Category.TOP],
+                lists[ClothingItem.Category.BOTTOM],
+                lists[ClothingItem.Category.SHOES],
+                lists[ClothingItem.Category.OUTERWEAR],
+                jacket_optional=(cat != ClothingItem.Category.OUTERWEAR),
+            ))
+            if new > 0:
+                results.append({"category": str(cat), "color": color, "new_outfits": new})
+
+    results.sort(key=lambda r: r["new_outfits"], reverse=True)
+    return results[:top_n]
+
+
+def best_next_buy_slow(user, top_n=3):
+    """
+    v1 (brute force, kept as the reference the tests compare against): for every category x basic color the user doesn't own
     yet, pretend they own it, rebuild ALL outfits, and count how many more
     valid outfits that gives. Returns the top `top_n` as
     [{"category", "color", "new_outfits"}], biggest unlock first.
