@@ -4,7 +4,9 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from closet.models import ClothingItem
-from .matching import best_next_buy, suggest_outfits
+import time
+
+from .matching import best_next_buy, best_next_buy_slow, suggest_outfits
 from .models import Outfit
 
 
@@ -106,3 +108,54 @@ class BestNextBuyTest(TestCase):
         res = client.get("/api/outfits/best_next_buy/")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.json()["suggestions"][0]["category"], "SHOES")
+
+
+class BestNextBuySpeedupTest(TestCase):
+    """The fast version must give exactly the same answer as the v1 brute force."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("elias", "e@t.com", "pass")
+
+    def _assert_same(self):
+        # top_n large enough to compare every candidate, not just the top 3
+        fast = best_next_buy(self.user, top_n=100)
+        slow = best_next_buy_slow(self.user, top_n=100)
+        key = lambda r: (r["category"], r["color"])
+        self.assertEqual(sorted(fast, key=key), sorted(slow, key=key))
+        return fast
+
+    def test_small_closet(self):
+        make_item(self.user, "TOP", "white")
+        make_item(self.user, "BOTTOM", "black")
+        make_item(self.user, "SHOES", "red")
+        self._assert_same()
+
+    def test_with_outerwear(self):
+        for cat, color in [("TOP", "white"), ("TOP", "blue"), ("BOTTOM", "black"),
+                           ("SHOES", "black"), ("OUTERWEAR", "navy")]:
+            make_item(self.user, cat, color)
+        self._assert_same()
+
+    def test_missing_category(self):
+        make_item(self.user, "TOP", "white")
+        make_item(self.user, "BOTTOM", "black")
+        self._assert_same()
+
+    def test_big_closet_same_answer_and_faster(self):
+        colors = ["white", "black", "gray", "red", "green", "blue", "beige", "navy"]
+        for cat in ("TOP", "BOTTOM", "SHOES"):
+            for c in colors:
+                make_item(self.user, cat, c)  # 24 items
+        make_item(self.user, "OUTERWEAR", "black")
+        make_item(self.user, "OUTERWEAR", "navy")
+
+        start = time.perf_counter()
+        best_next_buy_slow(self.user, top_n=100)
+        slow_time = time.perf_counter() - start
+        start = time.perf_counter()
+        best_next_buy(self.user, top_n=100)
+        fast_time = time.perf_counter() - start
+        print(f"\nBest next buy, 26-item closet: slow {slow_time:.2f}s, fast {fast_time:.2f}s")
+
+        self._assert_same()
+        self.assertLess(fast_time, slow_time)
