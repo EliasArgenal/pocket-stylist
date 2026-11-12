@@ -6,6 +6,10 @@ class ClothingItemSerializer(serializers.ModelSerializer):
         source="get_category_display",
         read_only=True,
     )
+    item_type_display = serializers.CharField(
+        source="get_item_type_display",
+        read_only=True,
+    )
     MAX_IMAGE_BYTES = 10 * 1024 * 1024 #created a way to validate types of images allowed so 10MB, JPEG, PNG, and WebP
     ALLOWED_CONTENT_TYPES = {
         "image/jpeg": "JPEG",
@@ -27,6 +31,8 @@ class ClothingItemSerializer(serializers.ModelSerializer):
             "processed_image_url",
             "category",
             "category_display",
+            "item_type",
+            "item_type_display",
             "color",
             "pattern",
             "brand",

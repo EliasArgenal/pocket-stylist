@@ -20,6 +20,44 @@ class ClothingItem(models.Model):
         HOT = "HOT", "Hot"
         MILD = "MILD", "Mild"
         COLD = "COLD", "Cold"
+    
+    class itemType(models.TextChoices):
+        TEE = "TEE", "Tee"
+        LONG_SLEEVE = "LONG_SLEEVE", "Long-sleeve tee"
+        BUTTON_DOWN = "BUTTON_DOWN", "Button down"
+        BLOUSE = "BLOUSE", "Blouse"
+        POLO = "POLO", "Polo"
+        TANK = "TANK", "Tank"
+        SWEATER = "SWEATER", "Sweater"
+        HOODIE = "HOODIE", "Hoodie"
+        ATHLETIC_SHIRT = "ATHLETIC_SHIRT", "Atheltic shirt"
+
+        #BOTTOMS
+        JEANS = "JEANS", "Jeans"
+        TROUSERS = "TROUSERS", "Trousers"
+        CHINOS = "CHINOS", "Chinos"
+        SHORTS = "SHORTS", "Shorts"
+        ATHLETIC_SHORTS = "ATHLETIC_SHORTS", "Athletic Shorts"
+        LEGGINGS = "LEGGINGS", "Leggings"
+        SKIRT = "SKIRT", "Skirt"
+        JOGGERS = "JOGGERS", "Joggers"
+
+        #SHOES
+        SNEAKERS = "SNEAKERS", "Sneakers"
+        DRESS_SHOES = "DRESS_SHOES", "Dress shoes"
+        BOOTS = "BOOTS", "Boots"
+        SANDALS = "SANDALS", "Sandals"
+        LOAFERS = "LOAFERS", "Loafers"
+
+        #OUTERWEAR
+        JACKET = "JACKET", "Jacket"
+        PUFFER = "PUFFER", "Puffer"
+        BLAZER = "BLAZER", "Blazer"
+        COAT = "COAT", "Coat"
+        CARDIGAN = "CARDIGAN", "Cardigan"
+
+        #SOCKS
+        SOCKS = "SOCKS", "Socks"
 
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -37,6 +75,13 @@ class ClothingItem(models.Model):
         choices=Category.choices,
         blank=False,
         null=False,
+    )
+    item_type = models.CharField(
+        max_length=50,
+        choices=itemType.choices,
+        blank=True,
+        default="",
+        help_text="Specific sub-category like hoodie or Jeans"
     )
     quantity = models.PositiveIntegerField(default=1)
     color = models.CharField(max_length=50, blank=True)
