@@ -61,3 +61,26 @@ class Outfit(models.Model):
 
     def __str__(self):
         return f"Outfit #{self.pk} for {self.owner}"
+
+
+class WearLog(models.Model):
+    """One row = "I wore this outfit on this day"."""
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="wear_logs",
+    )
+    outfit = models.ForeignKey(Outfit, on_delete=models.CASCADE, related_name="wear_logs")
+    date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-created_at"]
+        constraints = [
+            # Same outfit on several different days is fine, but not twice on one day.
+            models.UniqueConstraint(fields=["outfit", "date"], name="one_wear_log_per_outfit_per_day"),
+        ]
+
+    def __str__(self):
+        return f"{self.outfit_id} worn {self.date}"
