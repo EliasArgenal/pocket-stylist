@@ -11,6 +11,7 @@ from closet.serializers import ClothingItemSerializer
 from .models import Outfit
 from .serializers import OutfitSerializer
 from .matching import best_next_buy, suggest_outfits
+from .wearlog_views import WearLogActionsMixin
 from .text_request import LLMError, parse_outfit_request
 from .weather import get_current_weather_band, resolve_forecast, search_places
 
@@ -40,7 +41,7 @@ def _parse_when(date_str: str | None, time_str: str | None) -> datetime:
     return datetime.combine(day, t)
 
 
-class OutfitViewSet(viewsets.ModelViewSet):
+class OutfitViewSet(WearLogActionsMixin, viewsets.ModelViewSet):
     """
     list:    GET  /api/outfits/
     list:    GET  /api/outfits/?rating=UP  (optional rating filter)

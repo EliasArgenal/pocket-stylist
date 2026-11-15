@@ -2,7 +2,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from closet.serializers import ClothingItemSerializer
-from .models import Outfit
+from .models import Outfit, WearLog
 
 
 class OutfitSerializer(serializers.ModelSerializer):
@@ -23,3 +23,13 @@ class OutfitSerializer(serializers.ModelSerializer):
         if "removed" in validated_data:
             validated_data["removed_at"] = timezone.now() if validated_data["removed"] else None
         return super().update(instance, validated_data)
+
+
+class WearLogSerializer(serializers.ModelSerializer):
+    # Full outfit (items, photos) so the calendar can render without extra requests.
+    outfit_details = OutfitSerializer(source="outfit", read_only=True)
+
+    class Meta:
+        model = WearLog
+        fields = ["id", "outfit", "outfit_details", "date", "created_at"]
+        read_only_fields = fields
