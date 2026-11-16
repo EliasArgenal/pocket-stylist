@@ -36,8 +36,52 @@ function SavedOutfitItemTile({ item }) {
   );
 }
 
-function SavedOutfitCard({ outfit, onUnsave, removing, removeError }) {
+// Today as YYYY-MM-DD in the user's LOCAL time (toISOString would use UTC and
+// can be a day ahead in the evening).
+function todayLocal() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+// "2026-11-10" -> "Nov 10". Built from the parts so there's no timezone shift.
+function formatDay(isoDate) {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function SavedOutfitCard({ outfit, onUnsave, onWore, removing, removeError }) {
   const displayName = outfit.name?.trim() ? outfit.name : "Custom Outfit";
+
+  // "Wore this?" date picker (per card).
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [wearDate, setWearDate] = useState("");
+  const [logging, setLogging] = useState(false);
+  const [wearError, setWearError] = useState("");
+  const today = todayLocal();
+
+  function openPicker() {
+    setWearDate(today); // always defaults to today
+    setWearError("");
+    setPickerOpen(true);
+  }
+
+  async function confirmWore() {
+    if (!wearDate) {
+      setWearError("Pick a date.");
+      return;
+    }
+    if (wearDate > today) {
+      setWearError("You can't log a future date.");
+      return;
+    }
+    setLogging(true);
+    setWearError("");
+    const error = await onWore(wearDate);
+    setLogging(false);
+    if (error) setWearError(error);
+    else setPickerOpen(false);
+  }
 
   return (
     <article className="outfit-card">
@@ -60,10 +104,54 @@ function SavedOutfitCard({ outfit, onUnsave, removing, removeError }) {
         >
           {removing ? "Removing…" : "Unsave"}
         </button>
+        <button
+          type="button"
+          className="outfit-removal-btn"
+          disabled={removing || logging}
+          onClick={pickerOpen ? () => setPickerOpen(false) : openPicker}
+          aria-expanded={pickerOpen}
+        >
+          Wore this?
+        </button>
         {removeError && (
           <span className="outfit-feedback-note outfit-feedback-note-error">{removeError}</span>
         )}
       </div>
+
+      {pickerOpen && (
+        <div className="wore-picker" role="group" aria-label="Log when you wore this outfit">
+          <label className="wore-picker-label" htmlFor={`wore-date-${outfit.id}`}>
+            When did you wear it?
+          </label>
+          <div className="wore-picker-row">
+            <input
+              id={`wore-date-${outfit.id}`}
+              type="date"
+              value={wearDate}
+              max={today}
+              onChange={(e) => setWearDate(e.target.value)}
+              disabled={logging}
+            />
+            <button
+              type="button"
+              className="outfit-removal-btn outfit-removal-btn-confirm"
+              disabled={logging}
+              onClick={confirmWore}
+            >
+              {logging ? "Logging…" : "Confirm"}
+            </button>
+            <button
+              type="button"
+              className="outfit-removal-btn"
+              disabled={logging}
+              onClick={() => setPickerOpen(false)}
+            >
+              Cancel
+            </button>
+          </div>
+          {wearError && <p className="outfit-feedback-note outfit-feedback-note-error">{wearError}</p>}
+        </div>
+      )}
     </article>
   );
 }
@@ -137,6 +225,27 @@ export default function SavedOutfits() {
     }
   }
 
+  // Logs a wear for `date` (YYYY-MM-DD). Returns an error string, or "" on success.
+  // POST /outfits/<id>/wear/ answers 201 for a new log and 200 if this outfit
+  // was already logged on that day (one log per outfit per day).
+  async function handleWore(outfitId, date) {
+    try {
+      const res = await apiClient.post(`/outfits/${outfitId}/wear/`, { date });
+      if (res.status === 201) showToast(`Logged for ${formatDay(date)}`, "success");
+      else showToast(`Already logged for ${formatDay(date)}.`, "success");
+      return "";
+    } catch (err) {
+      console.error("Failed to log wear:", err);
+      const detail = err.response?.data?.detail;
+      const message =
+        err.response?.status === 400 && typeof detail === "string"
+          ? detail
+          : "Couldn't log this outfit. Try again.";
+      showToast("Couldn't log this outfit.", "error");
+      return message;
+    }
+  }
+
   return (
     <div>
       <div className="outfit-header">
@@ -170,6 +279,7 @@ export default function SavedOutfits() {
                 key={outfit.id}
                 outfit={outfit}
                 onUnsave={() => handleUnsave(outfit.id)}
+                onWore={(date) => handleWore(outfit.id, date)}
                 removing={rowState[outfit.id]?.removing ?? false}
                 removeError={rowState[outfit.id]?.removeError ?? null}
               />
