@@ -12,9 +12,10 @@ from rest_framework.decorators import action
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.response import Response
 
-from .models import ClothingItem
-from .serializers import ClothingItemSerializer
+from .models import ClothingItem, TagEdit
+from .serializers import ClothingItemSerializer, TagEditSerializer
 from .tagging import tag_clothing_item
+
 
 from django.utils import timezone
 from datetime import timedelta
@@ -41,6 +42,36 @@ class ClothingItemViewSet(viewsets.ModelViewSet): #viewset gives a list of actio
         tag_clothing_item(item)
 
         item.refresh_from_db()
+
+    def perform_update(self, serializer):
+        instance = self.get_object()
+        old_values = {
+            "CATEGORY": instance.category,
+            "TYPE": instance.item_type,
+            "COLOR": instance.color,
+            "PATTERN": instance.pattern,
+        }
+
+        updated_item = serializer.save()
+
+        new_values = {
+            "CATEGORY": updated_item.category,
+            "TYPE": updated_item.item_type,
+            "COLOR": updated_item.color,
+            "PATTERN": updated_item.pattern,
+        }
+
+        for field_key, old_val in old_values.items():
+            new_val = new_values[field_key]
+
+            if old_val != new_val:
+                TagEdit.objects.create(
+                    owner=self.request.user,
+                    item = updated_item,
+                    field = field_key, 
+                    old_value = str(old_val) if old_val else "", 
+                    new_value = str(new_val) if new_val else "",
+                )
 
     @action(detail=False, methods=["post"])
     def from_link(self, request):
@@ -168,3 +199,14 @@ class ClothingItemViewSet(viewsets.ModelViewSet): #viewset gives a list of actio
         item.deleted_at = None
         item.save()
         return Response(self.get_serializer(item).data, status=status.HTTP_200_OK)
+
+class TagEditViewSet(viewsets.ReadOnlyModelViewSet):
+    """
+    Get /api/closet/tag_edits/ - returns the current user's tag edits
+    """
+
+    serializer_class = TagEditSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return TagEdit.objects.filter(owner=self.request.user)

@@ -1,5 +1,7 @@
 from rest_framework import serializers
 from .models import ClothingItem
+from .formality import ITEM_TYPE_FORMALITY
+from .models import ClothingItem, TagEdit
 
 class ClothingItemSerializer(serializers.ModelSerializer):
     category_display = serializers.CharField(
@@ -10,6 +12,7 @@ class ClothingItemSerializer(serializers.ModelSerializer):
         source="get_item_type_display",
         read_only=True,
     )
+    formality = serializers.SerializerMethodField()
     MAX_IMAGE_BYTES = 10 * 1024 * 1024 #created a way to validate types of images allowed so 10MB, JPEG, PNG, and WebP
     ALLOWED_CONTENT_TYPES = {
         "image/jpeg": "JPEG",
@@ -33,6 +36,7 @@ class ClothingItemSerializer(serializers.ModelSerializer):
             "category_display",
             "item_type",
             "item_type_display",
+            "formality",
             "color",
             "pattern",
             "brand",
@@ -47,12 +51,20 @@ class ClothingItemSerializer(serializers.ModelSerializer):
             "owner",
             "image_url",           
             "processed_image",       
-            "processed_image_url",   
-            "category_display",      
+            "processed_image_url",
+            "item_type_display",
+            "category_display", 
+            "formality",        
             "created_at",
         ]
     
-
+    def get_formality(self, obj):
+        """ 
+        Return the formality level (1-4) or None if no item_type. 
+        """
+        if not obj.item_type:
+            return None
+        return ITEM_TYPE_FORMALITY.get(obj.item_type, None)
 
     def get_image_url(self, obj):
         if not obj.image:
@@ -118,3 +130,23 @@ class ClothingItemSerializer(serializers.ModelSerializer):
             ) #It will not show as an error message for now due to the DRF's built in message is prioritised but we can get this running later
 
         return value
+
+class TagEditSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TagEdit
+        fields = [
+            "id", 
+            "item",
+            "field",
+            "old_value",
+            "new_value",
+            "created_at"]
+
+        read_only_fields = [    
+            "id",
+            "item",
+            "field",
+            "old_value",
+            "new_value",
+            "created_at",
+            ]
