@@ -16,6 +16,8 @@ from .models import ClothingItem
 from .serializers import ClothingItemSerializer
 from .tagging import tag_clothing_item
 
+from django.utils import timezone
+from datetime import timedelta
 
 class ClothingItemViewSet(viewsets.ModelViewSet): #viewset gives a list of actions shown below
     """
@@ -120,4 +122,49 @@ class ClothingItemViewSet(viewsets.ModelViewSet): #viewset gives a list of actio
         item = self.get_object()
         tag_clothing_item(item)
         item.refresh_from_db()
+        return Response(self.get_serializer(item).data, status=status.HTTP_200_OK)
+
+    def get_queryset(self):
+        # This will now automatically exclude is_deleted=True because of our custom manager
+        return ClothingItem.objects.filter(owner=self.request.user)
+
+    def list(self, request, *args, **kwargs):
+        # --- AUTO PURGE LOGIC ---
+        # Find items deleted more than 1 minute ago and permanently wipe them
+        cutoff = timezone.now() - timedelta(minutes=1)
+        expired_items = ClothingItem.all_objects.filter(
+            is_deleted=True, 
+            deleted_at__lte=cutoff
+        )
+        for item in expired_items:
+            item.delete()  # This triggers your file-cleanup override!
+        # ------------------------
+
+        return super().list(request, *args, **kwargs)
+
+    def perform_destroy(self, instance):
+        # Instead of deleting, just hide it
+        instance.is_deleted = True
+        instance.deleted_at = timezone.now()
+        instance.save()
+
+    @action(detail=True, methods=["post"])
+    def restore(self, request, pk=None):
+        """Brings back a soft-deleted item."""
+        # Must use all_objects to find the hidden item
+        try:
+            item = ClothingItem.all_objects.get(pk=pk, owner=request.user)
+        except ClothingItem.DoesNotExist:
+            return Response({"detail": "Item not found or already purged."}, status=status.HTTP_404_NOT_FOUND)
+
+        # Check if it's too late
+        cutoff = timezone.now() - timedelta(minutes=1)
+        if item.is_deleted and item.deleted_at < cutoff:
+            item.delete() # Purge it immediately
+            return Response({"detail": "Too late to undo, item has been permanently deleted."}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Restore it
+        item.is_deleted = False
+        item.deleted_at = None
+        item.save()
         return Response(self.get_serializer(item).data, status=status.HTTP_200_OK)
