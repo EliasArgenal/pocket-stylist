@@ -84,3 +84,20 @@ class WearLog(models.Model):
 
     def __str__(self):
         return f"{self.outfit_id} worn {self.date}"
+
+class Collection(models.Model):
+    """A trip: a name, how many days, and the saved outfits you plan to wear."""
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="collections"
+    )
+    name = models.CharField(max_length=100)
+    days = models.PositiveSmallIntegerField(default=1)
+    outfits = models.ManyToManyField(Outfit, related_name="collections", blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.name} ({self.days} days)"

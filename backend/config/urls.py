@@ -7,6 +7,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/closet/", include("closet.urls")),
     path("api/outfits/", include("outfits.urls")),
+    path("api/collections/", include("outfits.collection_urls")),
 ]
 
 if settings.DEBUG:
