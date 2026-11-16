@@ -1,6 +1,11 @@
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.db import models
+from django.utils import timezone
+
+class ActiveClothingItemManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(is_deleted=False)
 
 class ClothingItem(models.Model):
     class Category(models.TextChoices):
@@ -83,6 +88,12 @@ class ClothingItem(models.Model):
         default="",
         help_text="Specific sub-category like hoodie or Jeans"
     )
+    
+    is_deleted = models.BooleanField(default=False, db_index=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ActiveClothingItemManager()  
+    all_objects = models.Manager() 
     quantity = models.PositiveIntegerField(default=1)
     color = models.CharField(max_length=50, blank=True)
     pattern = models.CharField(max_length=50, blank=True)
