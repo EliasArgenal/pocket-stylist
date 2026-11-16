@@ -23,6 +23,9 @@ class Outfit(models.Model):
         ClothingItem,
         related_name="outfits",
     )
+    # Optional user-given label (e.g. "Dinner with the in-laws"). Blank means
+    # unnamed -- the frontend shows its own fallback label in that case.
+    name = models.CharField(max_length=100, blank=True)
     occasion = models.CharField(
         max_length=10,
         choices=Occasion.choices,
@@ -37,10 +40,47 @@ class Outfit(models.Model):
         blank=True,  # empty until the user actually reacts to the outfit
     )
     feedback = models.TextField(blank=True)
+    # Soft-remove: when the user answers "Remove this outfit?" with yes, we keep
+    # the row (instead of deleting it) so it can stay hidden for good and so
+    # repeated dislikes of the same color combo can be counted.
+    removed = models.BooleanField(default=False)
+    removed_at = models.DateTimeField(null=True, blank=True)
+    # Why the user disliked it (optional free text from the thumbs-down popup).
+    dislike_reason = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-created_at"]
 
+    @property
+    def color_combo(self):
+        """Order-independent color combo, e.g. "black+blue+white". Used to count
+        dislikes per combo. Reads the prefetched items, so no extra queries."""
+        colors = {(i.color or "").strip().lower() for i in self.items.all()}
+        return "+".join(sorted(c for c in colors if c))
+
     def __str__(self):
         return f"Outfit #{self.pk} for {self.owner}"
+
+
+class WearLog(models.Model):
+    """One row = "I wore this outfit on this day"."""
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="wear_logs",
+    )
+    outfit = models.ForeignKey(Outfit, on_delete=models.CASCADE, related_name="wear_logs")
+    date = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-created_at"]
+        constraints = [
+            # Same outfit on several different days is fine, but not twice on one day.
+            models.UniqueConstraint(fields=["outfit", "date"], name="one_wear_log_per_outfit_per_day"),
+        ]
+
+    def __str__(self):
+        return f"{self.outfit_id} worn {self.date}"

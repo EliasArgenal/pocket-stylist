@@ -128,3 +128,8 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https://.*\.app\.github\.dev$",
 ]
 
+# ---- Language model for natural-language outfit requests (outfits/text_request.py) ----
+# Any OpenAI-compatible endpoint. Set these in .env (never commit the key).
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "")
+LLM_API_KEY = os.getenv("LLM_API_KEY", "")
+LLM_MODEL = os.getenv("LLM_MODEL") or "gpt-4o-mini"
