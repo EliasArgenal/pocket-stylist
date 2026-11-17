@@ -6,6 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import apiClient from "../api/client";
 import { useToast } from "../ToastContext.jsx";
+import TypeSelect from "../TypeSelect.jsx";
+import { typeFitsCategory, typeLabel } from "../itemTypes.js";
 
 const CATEGORY_OPTIONS = [
   { value: "TOP", label: "Top" },
@@ -37,7 +39,9 @@ function styleLine(occasions) {
 
 function ClosetCard({ item, cardState, onStartEdit, onCancelEdit, onDraftChange, onSaveEdit, onStartDelete, onCancelDelete, onConfirmDelete }) {
   const imageUrl = item.processed_image_url || item.image_url;
-  const title = [item.color && capitalize(item.color), item.category_display]
+  // Prefer the specific type ("Hoodie") over the broad category ("Top").
+  const typeText = item.item_type ? typeLabel(item.item_type) : "";
+  const title = [item.color && capitalize(item.color), typeText || item.category_display]
     .filter(Boolean)
     .join(" ");
 
@@ -98,6 +102,14 @@ function ClosetCard({ item, cardState, onStartEdit, onCancelEdit, onDraftChange,
                 </option>
               ))}
             </select>
+            <TypeSelect
+              bare
+              category={cardState.draftCategory}
+              value={cardState.draftItemType ?? ""}
+              onChange={(v) => onDraftChange("draftItemType", v)}
+              disabled={saving}
+              emptyLabel="No type"
+            />
             {cardState.draftCategory === "SOCKS" && (
               <input
                 type="number"
@@ -210,6 +222,7 @@ export default function Home() {
   const [items, setItems] = useState([]);
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
   const [categoryFilter, setCategoryFilter] = useState(""); // "" = all
+  const [typeFilter, setTypeFilter] = useState("");
   const [colorFilter, setColorFilter] = useState("");
   // Per-item UI state, keyed by item id: { editing, draftCategory,
   // draftColor, saving, saveError, confirmingDelete, deleting, deleteError }
@@ -249,6 +262,7 @@ export default function Home() {
     patchCardState(item.id, {
       editing: true,
       draftCategory: item.category,
+      draftItemType: item.item_type ?? "",
       draftColor: item.color ?? "",
       draftQuantity: String(item.quantity ?? 1),
       draftOccasions: item.occasions ?? [],
@@ -262,7 +276,13 @@ export default function Home() {
   }
 
   function draftChange(id, field, value) {
-    patchCardState(id, { [field]: value });
+    const patch = { [field]: value };
+    // A type belongs to one category, so switching category clears a type
+    // that no longer fits.
+    if (field === "draftCategory" && !typeFitsCategory(cardStates[id]?.draftItemType, value)) {
+      patch.draftItemType = "";
+    }
+    patchCardState(id, patch);
   }
 
   async function saveEdit(id) {
@@ -273,6 +293,7 @@ export default function Home() {
     // "whole number, at least 1" rule is checked here before sending.
     const body = {
       category: state.draftCategory,
+      item_type: state.draftItemType ?? "",
       color: state.draftColor,
       occasions: state.draftOccasions ?? [],
     };
@@ -342,19 +363,32 @@ export default function Home() {
     return Array.from(seen.entries());
   }, [items]);
 
+  // Types actually present in the closet (narrowed to the chosen category).
+  const typeOptions = useMemo(() => {
+    const seen = new Set();
+    items.forEach((item) => {
+      if (item.item_type && (!categoryFilter || item.category === categoryFilter)) {
+        seen.add(item.item_type);
+      }
+    });
+    return Array.from(seen).map((value) => [value, typeLabel(value)]);
+  }, [items, categoryFilter]);
+
   const filteredItems = useMemo(() => {
     const colorQuery = colorFilter.trim().toLowerCase();
     return items.filter((item) => {
       const matchesCategory = !categoryFilter || item.category === categoryFilter;
+      const matchesType = !typeFilter || item.item_type === typeFilter;
       const matchesColor = !colorQuery || (item.color ?? "").toLowerCase().includes(colorQuery);
-      return matchesCategory && matchesColor;
+      return matchesCategory && matchesType && matchesColor;
     });
-  }, [items, categoryFilter, colorFilter]);
+  }, [items, categoryFilter, typeFilter, colorFilter]);
 
-  const hasActiveFilters = categoryFilter !== "" || colorFilter.trim() !== "";
+  const hasActiveFilters = categoryFilter !== "" || typeFilter !== "" || colorFilter.trim() !== "";
 
   function clearFilters() {
     setCategoryFilter("");
+    setTypeFilter("");
     setColorFilter("");
   }
 
@@ -378,7 +412,10 @@ export default function Home() {
             <select
               id="closet-filter-category"
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setTypeFilter(""); // the type list changes with the category
+              }}
             >
               <option value="">All categories</option>
               {categoryOptions.map(([value, label]) => (
@@ -388,6 +425,24 @@ export default function Home() {
               ))}
             </select>
           </div>
+
+          {typeOptions.length > 0 && (
+            <div className="closet-filter-field">
+              <label htmlFor="closet-filter-type">Type</label>
+              <select
+                id="closet-filter-type"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+              >
+                <option value="">All types</option>
+                {typeOptions.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="closet-filter-field">
             <label htmlFor="closet-filter-color">Color</label>
@@ -434,7 +489,7 @@ export default function Home() {
         <div className="closet-empty">
           <p className="closet-empty-title">No items match your filters</p>
           <p className="closet-empty-text">
-            Try a different category or color, or clear your filters.
+            Try a different category, type or color, or clear your filters.
           </p>
           <button
             type="button"

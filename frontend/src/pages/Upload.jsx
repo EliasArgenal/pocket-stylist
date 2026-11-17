@@ -6,6 +6,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import apiClient from "../api/client";
 import { useToast } from "../ToastContext.jsx";
+import TypeSelect from "../TypeSelect.jsx";
+import { typeFitsCategory } from "../itemTypes.js";
 
 function capitalize(str) {
   if (!str) return "";
@@ -57,6 +59,7 @@ function LinkUpload() {
   const [manualFile, setManualFile] = useState(null); // used only when there's no imageData
   const [manualPreview, setManualPreview] = useState(null);
   const [category, setCategory] = useState("");
+  const [itemType, setItemType] = useState("");
   const [color, setColor] = useState("");
   const [brand, setBrand] = useState("");
   const [quantity, setQuantity] = useState("1");
@@ -75,6 +78,7 @@ function LinkUpload() {
     setManualFile(null);
     setManualPreview(null);
     setCategory("");
+    setItemType("");
     setColor("");
     setBrand("");
     setQuantity("1");
@@ -105,7 +109,12 @@ function LinkUpload() {
     // color/brand are still useful). The category only counts if it is one
     // of the real enum values.
     const cat = (prefill?.category || "").toUpperCase();
-    setCategory(CATEGORY_OPTIONS.some((o) => o.value === cat) ? cat : "");
+    const validCat = CATEGORY_OPTIONS.some((o) => o.value === cat) ? cat : "";
+    setCategory(validCat);
+    // The backend's from_link may include its guessed item_type; use it only
+    // if it fits the category.
+    const guessedType = (prefill?.item_type || "").toUpperCase();
+    setItemType(typeFitsCategory(guessedType, validCat) ? guessedType : "");
     setColor(prefill?.color ? String(prefill.color) : "");
     setBrand(prefill?.brand ? String(prefill.brand) : "");
     setImageData(ok ? prefill.image_base64 : null);
@@ -152,6 +161,7 @@ function LinkUpload() {
       formData.append("image", imageFile);
       // Blank category/color are simply left out -- the backend auto-detects them.
       if (category) formData.append("category", category);
+      if (itemType) formData.append("item_type", itemType);
       if (color.trim()) formData.append("color", color.trim());
       if (brand.trim()) formData.append("brand", brand.trim());
       if (isSocks) formData.append("quantity", String(quantityValue));
@@ -252,7 +262,10 @@ function LinkUpload() {
             <select
               id="upload-link-category"
               value={category}
-              onChange={(e) => setCategory(e.target.value)}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                if (!typeFitsCategory(itemType, e.target.value)) setItemType("");
+              }}
               disabled={saving}
             >
               <option value="">Auto-detect</option>
@@ -263,6 +276,14 @@ function LinkUpload() {
               ))}
             </select>
           </div>
+
+          <TypeSelect
+            id="upload-link-type"
+            category={category}
+            value={itemType}
+            onChange={setItemType}
+            disabled={saving}
+          />
 
           <div className="upload-field">
             <label htmlFor="upload-link-color">Color</label>
@@ -340,10 +361,14 @@ const MAX_BATCH = 10;
 
 // Batch import: pick up to 10 photos, they upload one at a time (so the
 // auto-tagger never gets swamped) and each gets its own result line.
-// Category and color are always auto-detected here.
+// Color is always auto-detected. Category and type are auto-detected too
+// unless you pick them here, in which case they apply to every photo in the
+// batch (handy for e.g. a batch of hoodies).
 function BatchUpload() {
   const { showToast } = useToast();
   const [files, setFiles] = useState([]);
+  const [category, setCategory] = useState("");
+  const [itemType, setItemType] = useState("");
   const [notice, setNotice] = useState("");
   const [running, setRunning] = useState(false);
   // One entry per file: "pending" | "uploading" | "done" | "failed"
@@ -375,6 +400,8 @@ function BatchUpload() {
       setResult(i, { state: "uploading" });
       const formData = new FormData();
       formData.append("image", files[i]);
+      if (category) formData.append("category", category);
+      if (itemType) formData.append("item_type", itemType);
       try {
         await apiClient.post("/closet/items/", formData);
         ok += 1;
@@ -405,7 +432,8 @@ function BatchUpload() {
         <h2>Batch upload</h2>
         <p className="upload-subtitle">
           Import a bunch of items at once — up to {MAX_BATCH} photos at a time.
-          Category and color are detected automatically.
+          Category, type and color are detected automatically — or pick a category
+          and type below to apply to every photo in the batch.
         </p>
       </div>
 
@@ -426,6 +454,35 @@ function BatchUpload() {
           </p>
         )}
       </div>
+
+      <div className="upload-field">
+        <label htmlFor="upload-batch-category">Category for all (optional)</label>
+        <select
+          id="upload-batch-category"
+          value={category}
+          onChange={(e) => {
+            setCategory(e.target.value);
+            if (!typeFitsCategory(itemType, e.target.value)) setItemType("");
+          }}
+          disabled={running}
+        >
+          <option value="">Auto-detect</option>
+          {CATEGORY_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <TypeSelect
+        id="upload-batch-type"
+        category={category}
+        value={itemType}
+        onChange={setItemType}
+        disabled={running}
+        label="Type for all (optional)"
+      />
 
       {notice && <p className="upload-note">{notice}</p>}
 
@@ -470,6 +527,7 @@ export default function Upload() {
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [category, setCategory] = useState("");
+  const [itemType, setItemType] = useState("");
   const [color, setColor] = useState("");
   // Kept as a string so the field can be cleared while typing; it's
   // parsed and checked (whole number, >= 1) on submit. Only used when
@@ -521,6 +579,9 @@ export default function Upload() {
     // Category is optional too — if left on "Auto-detect", the backend
     // works it out from the photo. A category picked here always wins.
     if (category) formData.append("category", category);
+    // Type is optional too: left on "Auto-detect", the tagger guesses it and
+    // you can change it afterwards from the closet card's Edit button.
+    if (itemType) formData.append("item_type", itemType);
     // Quantity only applies to socks (a pair count); everything else
     // keeps the backend default of 1.
     if (isSocks) formData.append("quantity", String(quantityValue));
@@ -591,7 +652,10 @@ export default function Upload() {
           <select
             id="upload-category"
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              if (!typeFitsCategory(itemType, e.target.value)) setItemType("");
+            }}
             disabled={submitting}
           >
             <option value="">Auto-detect</option>
@@ -602,6 +666,14 @@ export default function Upload() {
             ))}
           </select>
         </div>
+
+        <TypeSelect
+          id="upload-type"
+          category={category}
+          value={itemType}
+          onChange={setItemType}
+          disabled={submitting}
+        />
 
         {isSocks && (
           <div className="upload-field">
