@@ -99,15 +99,58 @@ _CATEGORY_PROMPTS = {
     "SOCKS":     ["a photo of a pair of socks", "a photo of ankle or crew socks"],
 }
 
+_ITEM_TYPE_PROMPTS = {
+    #TOPS
+    "TEE": "a photo of a short-sleeve t-shirt",
+    "LONG_SLEEVE": "a photo of a casual pullover long-sleeve shirt",
+    "BUTTON_DOWN": "a photo of a collared button-up dress shirt with buttons",
+    "BLOUSE": "a photo of a woman's blouse",
+    "POLO": "a photo of a polo shirt",
+    "TANK": "a photo of a tank top",
+    "SWEATER": "a photo of a knit sweater",
+    "HOODIE": "a photo of a hoodie sweater",
+    "ATHLETIC_SHIRT": "a photo of a gym athletic shirt",
+
+    #BOTTOMS
+    "JEANS": "a photo of denim jeans",
+    "TROUSERS": "a photo of formal suit pants or slacks",
+    "CHINOS": "a photo of flat-front khaki cotton pants",
+    "SHORTS": "a photo of casual shorts",
+    "ATHLETIC_SHORTS": "a photo of gym athletic shorts",
+    "LEGGINGS": "a photo of yoga leggings",
+    "SKIRT": "a photo of a skirt",
+    "JOGGERS": "a photo of athletic sweatpants with elastic cuffs",
+
+    #SHOES
+    "SNEAKERS": "a photo of sneakers",
+    "DRESS_SHOES": "a photo of leather dress shoes",
+    "BOOTS": "a photo of boots",
+    "SANDALS": "a photo of sandals",
+    "LOAFERS": "a photo of loafers",
+
+    #OUTERWEAR
+    "JACKET": "a photo of a casual jacket",
+    "PUFFER": "a photo of a puffer jacket",
+    "BLAZER": "a photo of a suit blazer",
+    "COAT": "a photo of a heavy winter coat",
+    "CARDIGAN": "a photo of a cardigan sweater",
+
+    #SOCKS
+    "SOCKS": "a photo of a pair of socks",
+}
+
+_PATTERN_PROMPTS = {
+    "solid": "a photo of a plain solid-colored garment with no pattern",
+    "striped": "a photo of a garment with straight parallel stripes",
+    "floral": "a photo of a garment with a flower print pattern",
+    "plaid": "a photo of a garment with a plaid checkered pattern",
+    "graphic": "a photo of a garment with a printed graphic tee or large logo"
+}
+
 _COLOR_LABELS = [
     "black", "white", "gray", "beige", "brown",
     "red", "orange", "yellow", "green",
     "blue", "navy", "purple", "pink",
-]
-
-_PATTERN_LABELS = [
-    "striped", "plaid", "checkered",
-    "floral", "polka dot", "animal print", "geometric",
 ]
 
 # A pattern is only recorded when CLIP is at least this confident (its share
@@ -278,12 +321,16 @@ def classify_attributes(image: Image.Image) -> dict[str, Any]:
         cat_keys.extend([key] * len(prompts))
     category = cat_keys[_zero_shot(image, cat_prompts)]
 
+    type_prompts = list(_ITEM_TYPE_PROMPTS.values())
+    type_keys = list(_ITEM_TYPE_PROMPTS.keys())
+    item_type = type_keys[_zero_shot(image, type_prompts)]
+
     color_prompts = [f"a {c} colored garment" for c in _COLOR_LABELS]
     color = _COLOR_LABELS[_zero_shot(image, color_prompts)]
 
-    pattern_prompts = [f"a garment with a {p} pattern" for p in _PATTERN_LABELS]
-    pattern_idx, pattern_conf = _zero_shot_scored(image, pattern_prompts)
-    pattern = _PATTERN_LABELS[pattern_idx] if pattern_conf >= _PATTERN_MIN_CONFIDENCE else ""
+    pattern_prompts = list(_PATTERN_PROMPTS.values())
+    pattern_keys = list(_PATTERN_PROMPTS.keys())
+    pattern = pattern_keys[_zero_shot(image, pattern_prompts)]
 
     occasions = _multi_label_zero_shot(
         image, _OCCASION_PROMPTS_BY_CATEGORY.get(category, _OCCASION_PROMPTS)
@@ -292,6 +339,7 @@ def classify_attributes(image: Image.Image) -> dict[str, Any]:
 
     return {
         "category": category,
+        "item_type": item_type,
         "color": color,
         "pattern": pattern,
         "brand": None,
@@ -337,6 +385,8 @@ def tag_clothing_item(clothing_item) -> None:
             clothing_item.occasions = attrs["occasions"]
         if not clothing_item.weather_bands and attrs.get("weather_bands"):
             clothing_item.weather_bands = attrs["weather_bands"]
+        if not clothing_item.item_type and attrs.get("item_type"):
+            clothing_item.item_type = attrs["item_type"]
 
         clothing_item.save()
         logger.info("Tagged ClothingItem %s: %s", clothing_item.pk, attrs)

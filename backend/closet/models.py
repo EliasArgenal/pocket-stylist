@@ -140,3 +140,32 @@ class ClothingItem(models.Model):
             if f:
                 f.storage.delete(f.name)
         super().delete(*args, **kwargs)
+class TagEdit(models.Model):
+    class Field(models.TextChoices):
+        CATEGORY = "CATEGORY", "Category"
+        TYPE = "TYPE", "Type"
+        COLOR = "COLOR", "Color"
+        PATTERN = "PATTERN", "Pattern"
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="tag_edits"
+    )
+    item = models.ForeignKey(
+        "ClothingItem",
+        on_delete=models.CASCADE,
+        related_name="tag_edits"
+    )
+    field = models.CharField(max_length=20, choices=Field.choices)
+    old_value = models.CharField(max_length=100, blank=True)
+    new_value = models.CharField(max_length=100, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+    
+    def __str__(self):
+        return f"{self.field}: {self.old_value} ->  {self.new_value}"
+
+        
