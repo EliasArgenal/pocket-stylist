@@ -332,21 +332,62 @@ export default function Home() {
     patchCardState(id, { confirmingDelete: false });
   }
 
+  // Removes the card from the screen right away, then calls DELETE (the
+  // backend soft-deletes, so the photo and details survive for about a
+  // minute). The toast offers Undo for 8 seconds; if it's ignored the
+  // removal just stays.
   async function confirmDelete(id) {
-    patchCardState(id, { deleting: true, deleteError: null });
+    const index = items.findIndex((item) => item.id === id);
+    const removedItem = items[index];
+    if (!removedItem) return;
+
+    setItems((prev) => prev.filter((item) => item.id !== id));
+    setCardStates((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+
     try {
       await apiClient.delete(`/closet/items/${id}/`);
-      setItems((prev) => prev.filter((item) => item.id !== id));
-      setCardStates((prev) => {
-        const next = { ...prev };
-        delete next[id];
-        return next;
+      showToast("Item deleted.", "success", {
+        actionLabel: "Undo",
+        onAction: () => undoDelete(removedItem, index),
       });
-      showToast("Item deleted.", "success");
     } catch (err) {
       console.error("Failed to delete closet item:", err);
-      patchCardState(id, { deleting: false, deleteError: "Couldn't delete this item." });
+      // Put it back where it was, still showing the delete prompt + error.
+      reinsertItem(removedItem, index);
+      patchCardState(id, { confirmingDelete: true, deleting: false, deleteError: "Couldn't delete this item." });
       showToast("Couldn't delete item.", "error");
+    }
+  }
+
+  // Puts an item back at (about) its old position in the list.
+  function reinsertItem(item, index) {
+    setItems((prev) => {
+      if (prev.some((p) => p.id === item.id)) return prev;
+      const next = [...prev];
+      next.splice(Math.min(index, next.length), 0, item);
+      return next;
+    });
+  }
+
+  // POST /closet/items/<id>/restore/ -> 200 with the full item. After the
+  // backend's 1-minute window it answers 400 (or 404 once purged).
+  async function undoDelete(item, index) {
+    try {
+      const res = await apiClient.post(`/closet/items/${item.id}/restore/`);
+      reinsertItem({ ...item, ...res.data }, index);
+      showToast("Item restored.", "success");
+    } catch (err) {
+      console.error("Failed to restore closet item:", err);
+      const status = err.response?.status;
+      if (status === 400 || status === 404) {
+        showToast("Too late, permanently deleted.", "error");
+      } else {
+        showToast("Couldn't undo. Try again in a moment.", "error");
+      }
     }
   }
 

@@ -829,6 +829,33 @@ main {
   animation: toast-in 0.18s ease-out;
 }
 
+.toast-with-action {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  cursor: default;
+}
+
+.toast-message {
+  flex: 1;
+}
+
+.toast-action {
+  font-family: var(--font-body);
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 4px;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.toast-action:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
 .toast-success {
   background: #2f6f4e;
 }
