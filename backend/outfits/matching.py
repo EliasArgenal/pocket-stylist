@@ -16,10 +16,13 @@ matching the UI: an occasion picker that's always applied, plus a
 import itertools
 import random
 from collections import Counter
+from datetime import timedelta
+
+from django.utils import timezone
 
 from closet.models import ClothingItem
 from .colors import outfit_colors_ok
-from .models import Outfit
+from .models import Outfit, WearLog
 from .weather import get_current_weather_band
 
 
@@ -30,6 +33,11 @@ MAX_CANDIDATES = 3000
 # Once the user has disliked this many outfits with the same color combo, that
 # combo is pushed down the suggestions (ranked lower, never banned).
 DISLIKE_THRESHOLD = 3
+
+# An outfit worn within the last this-many days (per the wear log) drops below
+# unrated outfits in suggestions. Lower, never hidden.
+RECENT_WEAR_DAYS = 3
+RECENTLY_WORN_RANK = 1.2  # unrated = 1, so this is just below them
 
 # Colors the "Best next buy" search tries for each category.
 BEST_BUY_COLORS = ["black", "white", "gray", "navy", "beige", "brown", "blue", "red", "green"]
@@ -100,6 +108,18 @@ def _removed_combos(user) -> set:
     hidden from suggestions for good."""
     removed = Outfit.objects.filter(owner=user, removed=True).prefetch_related("items")
     return {frozenset(item.id for item in o.items.all()) for o in removed}
+
+
+def _recently_worn_combos(user, days=RECENT_WEAR_DAYS) -> set:
+    """Item sets (as frozensets of ids) of outfits logged as worn today or in
+    the previous days-1 days, e.g. days=3 covers today, yesterday and 2 days ago."""
+    cutoff = timezone.localdate() - timedelta(days=days)
+    logs = (
+        WearLog.objects.filter(owner=user, date__gt=cutoff)
+        .select_related("outfit")
+        .prefetch_related("outfit__items")
+    )
+    return {frozenset(item.id for item in log.outfit.items.all()) for log in logs}
 
 
 def _disliked_color_counts(user) -> Counter:
@@ -210,12 +230,20 @@ def suggest_outfits(user, occasion=None, weather_band=None, factor_weather=False
     # unrated (1) but above an exact thumbs-down (2).
     ranks = _feedback_ranks(user)
     disliked = _disliked_color_counts(user)
+    recent = _recently_worn_combos(user)
 
     def rank(outfit_items):
-        exact = ranks.get(frozenset(i.id for i in outfit_items), 1)
+        key = frozenset(i.id for i in outfit_items)
+        exact = ranks.get(key, 1)
         if exact == 1 and disliked[_color_key(outfit_items)] >= DISLIKE_THRESHOLD:
-            return 1.5
-        return exact
+            result = 1.5
+        else:
+            result = exact
+        # Worn in the last few days: never ahead of an unrated outfit, even a
+        # thumbs-up one. max() keeps thumbs-downs and disliked combos lower still.
+        if key in recent:
+            result = max(result, RECENTLY_WORN_RANK)
+        return result
 
     candidates.sort(key=rank)
     return candidates if limit is None else candidates[:limit]
