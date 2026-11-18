@@ -271,7 +271,10 @@ function useOutfitActions(outfits) {
         ...prev,
         [index]: { ...prev[index], removing: false, promptRemoval: false, askingReason: false },
       }));
-      showToast("Outfit removed.", "success");
+      showToast("Outfit removed.", "success", {
+        actionLabel: "Undo",
+        onAction: () => handleUndoRemoval(index, current.outfitId),
+      });
     } catch (err) {
       console.error("Failed to remove outfit:", err);
       setRatings((prev) => ({
@@ -284,6 +287,35 @@ function useOutfitActions(outfits) {
         },
       }));
       showToast("Couldn't remove outfit.", "error");
+    }
+  }
+
+  // Undo for ~8 seconds after a removal: PATCH removed:false and put the card
+  // back (still rated thumbs down, without the removal prompt).
+  async function handleUndoRemoval(index, outfitId) {
+    try {
+      await apiClient.patch(`/outfits/${outfitId}/`, { removed: false });
+      // Only touch the card if it's still the same outfit at that position
+      // (new suggestions may have replaced the list in the meantime).
+      setRatings((prev) =>
+        prev[index]?.outfitId === outfitId
+          ? {
+              ...prev,
+              [index]: {
+                ...prev[index],
+                removed: false,
+                promptRemoval: false,
+                askingReason: false,
+                reason: "",
+                removeError: null,
+              },
+            }
+          : prev
+      );
+      showToast("Outfit restored.", "success");
+    } catch (err) {
+      console.error("Failed to restore outfit:", err);
+      showToast("Couldn't undo. Try again in a moment.", "error");
     }
   }
 
