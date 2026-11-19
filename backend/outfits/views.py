@@ -56,7 +56,7 @@ class OutfitViewSet(WearLogActionsMixin, viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        qs = Outfit.objects.filter(owner=self.request.user).prefetch_related("items")
+        qs = Outfit.objects.filter(owner=self.request.user).select_related("socks").prefetch_related("items")
         # Removed outfits stay in the database (for hiding + dislike learning)
         # but never show up in lists. Detail routes still find them.
         if self.action == "list":

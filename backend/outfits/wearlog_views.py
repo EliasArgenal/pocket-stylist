@@ -47,7 +47,7 @@ class WearLogActionsMixin:
     def wear_log(self, request):
         qs = (
             WearLog.objects.filter(owner=request.user)
-            .select_related("outfit")
+            .select_related("outfit", "outfit__socks")
             .prefetch_related("outfit__items")
         )
         month = request.query_params.get("month")

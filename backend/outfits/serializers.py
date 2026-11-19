@@ -11,12 +11,27 @@ class OutfitSerializer(serializers.ModelSerializer):
     # `items` stays a plain list of ids, which is what POST expects.
     item_details = ClothingItemSerializer(source="items", many=True, read_only=True)
 
+    # Optional socks: send socks=<item id> (or null to clear). The details come
+    # back read-only so the UI can show the sock photo.
+    socks_details = ClothingItemSerializer(source="socks", read_only=True)
+
     color_combo = serializers.CharField(read_only=True)
 
     class Meta:
         model = Outfit
-        fields = ["id", "owner", "items", "item_details", "name", "occasion", "weather_context", "rating", "feedback", "removed", "removed_at", "dislike_reason", "color_combo", "created_at"]
+        fields = ["id", "owner", "items", "item_details", "socks", "socks_details", "name", "occasion", "weather_context", "rating", "feedback", "removed", "removed_at", "dislike_reason", "color_combo", "created_at"]
         read_only_fields = ["id", "owner", "removed_at", "color_combo", "created_at"]
+
+    def validate_socks(self, value):
+        # Must be one of the user's own items, and actually a pair of socks.
+        if value is None:
+            return value
+        request = self.context.get("request")
+        if request is not None and value.owner_id != request.user.id:
+            raise serializers.ValidationError("That item isn't yours.")
+        if value.category != "SOCKS":
+            raise serializers.ValidationError("socks must be an item with category SOCKS.")
+        return value
 
     def update(self, instance, validated_data):
         # Stamp removed_at when an outfit flips to removed (and clear it if restored).

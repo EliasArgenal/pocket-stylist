@@ -47,6 +47,16 @@ class Outfit(models.Model):
     removed_at = models.DateTimeField(null=True, blank=True)
     # Why the user disliked it (optional free text from the thumbs-down popup).
     dislike_reason = models.TextField(blank=True)
+    # Optional socks to wear with this outfit (an item whose category is SOCKS).
+    # It's only a note on the saved outfit: socks never change which outfits
+    # get generated, so 10 pairs of socks don't make 10 variants.
+    socks = models.ForeignKey(
+        ClothingItem,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="worn_as_socks",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
