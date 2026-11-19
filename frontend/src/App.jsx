@@ -4,6 +4,7 @@ import Upload from "./pages/Upload.jsx";
 import Outfit from "./pages/Outfit.jsx";
 import SavedOutfits from "./pages/SavedOutfits.jsx";
 import BestNextBuy from "./pages/BestNextBuy.jsx";
+import WearHistory from "./pages/WearHistory.jsx";
 
 export default function App() {
   return (
@@ -13,7 +14,8 @@ export default function App() {
         <Link to="/upload">Upload</Link>
         <Link to="/outfit">Create Outfit</Link>
         <Link to="/saved-outfits">Saved Outfits</Link>
-        <Link to="/best-next-buy">Best next buy</Link>
+        <Link to="/wear-history">Wear History</Link>
+        <Link to="/best-next-buy">Best Next Buy</Link>
       </nav>
       <main>
         <Routes>
@@ -21,6 +23,7 @@ export default function App() {
           <Route path="/upload" element={<Upload />} />
           <Route path="/outfit" element={<Outfit />} />
           <Route path="/saved-outfits" element={<SavedOutfits />} />
+          <Route path="/wear-history" element={<WearHistory />} />
           <Route path="/best-next-buy" element={<BestNextBuy />} />
         </Routes>
       </main>

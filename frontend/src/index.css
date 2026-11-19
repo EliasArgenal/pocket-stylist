@@ -1165,3 +1165,89 @@ main {
   background: var(--color-surface);
   color: var(--color-ink);
 }
+
+/* ---- Wear History calendar ---- */
+
+.wear-cal {
+  max-width: 460px;
+  margin-bottom: 2rem;
+}
+
+.wear-cal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.wear-cal-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 500;
+  color: var(--color-ink);
+}
+
+.wear-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.wear-cal-weekday {
+  padding: 0.3rem 0;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+}
+
+.wear-cal-day {
+  position: relative;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.wear-cal-day:hover {
+  border-color: var(--color-accent);
+}
+
+.wear-cal-day-today {
+  font-weight: 700;
+  background: #f3e9c8;
+  border-color: var(--color-accent);
+}
+
+.wear-cal-day-selected {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 1px;
+}
+
+.wear-cal-dot {
+  position: absolute;
+  bottom: 18%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--color-accent-ink);
+}
+
+.wear-day-title {
+  margin: 0 0 1rem;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: var(--color-ink);
+}
