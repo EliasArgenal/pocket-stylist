@@ -10,6 +10,7 @@
 import { useEffect, useState } from "react";
 import apiClient from "../api/client";
 import { useToast } from "../ToastContext.jsx";
+import { SocksControl, useSocksList } from "../SocksPicker.jsx";
 
 function capitalize(str) {
   if (!str) return "";
@@ -50,7 +51,7 @@ function formatDay(isoDate) {
   return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-function SavedOutfitCard({ outfit, onUnsave, onWore, removing, removeError }) {
+function SavedOutfitCard({ outfit, socksList, onPickSocks, onUnsave, onWore, removing, removeError }) {
   const displayName = outfit.name?.trim() ? outfit.name : "Custom Outfit";
 
   // "Wore this?" date picker (per card).
@@ -89,6 +90,13 @@ function SavedOutfitCard({ outfit, onUnsave, onWore, removing, removeError }) {
         {outfit.item_details.map((item) => (
           <SavedOutfitItemTile key={item.id} item={item} />
         ))}
+        {/* Optional extra card: shows the chosen socks, or lets you pick some. */}
+        <SocksControl
+          socksList={socksList}
+          value={outfit.socks_details ?? null}
+          onPick={onPickSocks}
+          disabled={removing}
+        />
       </div>
 
       <div className="outfit-name-field">
@@ -157,6 +165,7 @@ function SavedOutfitCard({ outfit, onUnsave, onWore, removing, removeError }) {
 }
 
 export default function SavedOutfits() {
+  const socksList = useSocksList();
   const [outfits, setOutfits] = useState([]);
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
   const [nextUrl, setNextUrl] = useState(null);
@@ -225,6 +234,26 @@ export default function SavedOutfits() {
     }
   }
 
+  // PATCH the outfit's socks (null = no socks) and show the result on the card.
+  async function handlePickSocks(outfitId, sock) {
+    try {
+      const res = await apiClient.patch(`/outfits/${outfitId}/`, { socks: sock ? sock.id : null });
+      setOutfits((prev) =>
+        prev.map((o) =>
+          o.id === outfitId
+            ? { ...o, socks: res.data.socks ?? null, socks_details: res.data.socks_details ?? null }
+            : o
+        )
+      );
+      showToast(sock ? "Socks saved." : "Socks removed.", "success");
+      return true;
+    } catch (err) {
+      console.error("Failed to save socks:", err);
+      showToast("Couldn't save socks.", "error");
+      return false;
+    }
+  }
+
   // Logs a wear for `date` (YYYY-MM-DD). Returns an error string, or "" on success.
   // POST /outfits/<id>/wear/ answers 201 for a new log and 200 if this outfit
   // was already logged on that day (one log per outfit per day).
@@ -278,6 +307,8 @@ export default function SavedOutfits() {
               <SavedOutfitCard
                 key={outfit.id}
                 outfit={outfit}
+                socksList={socksList}
+                onPickSocks={(sock) => handlePickSocks(outfit.id, sock)}
                 onUnsave={() => handleUnsave(outfit.id)}
                 onWore={(date) => handleWore(outfit.id, date)}
                 removing={rowState[outfit.id]?.removing ?? false}

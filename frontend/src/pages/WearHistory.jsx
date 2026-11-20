@@ -10,14 +10,9 @@
 import { useEffect, useMemo, useState } from "react";
 import apiClient from "../api/client";
 import { useToast } from "../ToastContext.jsx";
-import { typeLabel } from "../itemTypes.js";
+import { OutfitTiles } from "../OutfitTiles.jsx";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-function capitalize(str) {
-  if (!str) return "";
-  return str.charAt(0).toUpperCase() + str.slice(1);
-}
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -46,41 +41,13 @@ function formatLongDay(key) {
   });
 }
 
-function WornItemTile({ item }) {
-  const imageUrl = item.processed_image_url || item.image_url;
-  const base = item.item_type ? typeLabel(item.item_type) : item.category_display;
-  const label = [item.color && capitalize(item.color), base].filter(Boolean).join(" ");
-  // Socks are tracked as a pair count, so show it like the closet does.
-  const qty = item.category === "SOCKS" ? ` x${item.quantity ?? 1}` : "";
-
-  return (
-    <div className="outfit-item">
-      <div className="outfit-item-swatch">
-        {imageUrl ? (
-          <img src={imageUrl} alt={label || "Clothing item"} className="closet-card-image" />
-        ) : (
-          <span className="closet-card-image-fallback">No image</span>
-        )}
-      </div>
-      <p className="outfit-item-label">
-        {label || "Item"}
-        {qty}
-      </p>
-    </div>
-  );
-}
-
 function WornOutfitCard({ log, onRemove, removing, error }) {
   const outfit = log.outfit_details;
   const name = outfit?.name?.trim() ? outfit.name : "Custom Outfit";
 
   return (
     <article className="outfit-card">
-      <div className="outfit-items">
-        {(outfit?.item_details ?? []).map((item) => (
-          <WornItemTile key={item.id} item={item} />
-        ))}
-      </div>
+      <OutfitTiles outfit={outfit} />
       <div className="outfit-name-field">
         <input type="text" value={name} disabled aria-label="Outfit name" />
       </div>

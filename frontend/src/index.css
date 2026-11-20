@@ -1251,3 +1251,204 @@ main {
   font-weight: 500;
   color: var(--color-ink);
 }
+
+/* ---- Collections (trips) ---- */
+
+.trip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1.25rem;
+}
+
+.trip-card {
+  display: block;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  text-decoration: none;
+  color: var(--color-ink);
+}
+
+.trip-card:hover {
+  border-color: var(--color-accent);
+}
+
+.trip-card-name {
+  margin: 0 0 0.3rem;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.trip-card-meta {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--color-ink-soft);
+}
+
+.trip-form {
+  margin-bottom: 1.75rem;
+}
+
+.trip-new-btn,
+.trip-add-btn {
+  align-self: flex-start;
+}
+
+.trip-add-btn {
+  margin: 1rem 0 1.5rem;
+}
+
+.trip-actions {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.trip-back {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
+  color: var(--color-ink-soft);
+  text-decoration: none;
+}
+
+.trip-back:hover {
+  color: var(--color-ink);
+}
+
+.trip-back-link {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.trip-picker {
+  margin: 1rem 0 2rem;
+  padding: 1rem 1.2rem 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg);
+}
+
+.trip-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.trip-picker-header h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+
+.trip-card-meta .dot {
+  margin: 0 0.4rem;
+}
+
+/* ---- "Add socks" card + sock picker ---- */
+
+button.outfit-item-add,
+a.outfit-item-add {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button.outfit-item-add:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.outfit-item-swatch-add {
+  border: 1.5px dashed var(--color-border);
+  background: transparent;
+  font-size: 1.6rem;
+  color: var(--color-ink-soft);
+}
+
+.outfit-item-add:hover .outfit-item-swatch-add {
+  border-color: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+
+.socks-picker {
+  flex: 0 0 100%;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg);
+}
+
+.socks-picker-title {
+  margin: 0 0 0.6rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.socks-picker-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.socks-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  width: 84px;
+  min-height: 84px;
+  padding: 0.4rem;
+  font-family: var(--font-body);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.socks-option:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.socks-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.socks-option-selected {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 1px;
+}
+
+.socks-option-photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+}
+
+.socks-option-label,
+.socks-option-none {
+  font-size: 0.72rem;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--color-ink-soft);
+}
+
+.socks-option-none {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
