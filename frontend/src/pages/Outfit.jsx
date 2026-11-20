@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import apiClient from "../api/client";
 import { useToast } from "../ToastContext.jsx";
+import { SocksControl, useSocksList } from "../SocksPicker.jsx";
 
 const OCCASION_OPTIONS = [
   { value: "", label: "Any occasion" },
@@ -47,7 +48,7 @@ function OutfitItemTile({ item }) {
   );
 }
 
-function OutfitCard({ outfit, name, onNameChange, ratingState, onRate, onConfirmRemoval, onReasonChange, onSubmitRemoval, onDeclineRemoval }) {
+function OutfitCard({ outfit, name, onNameChange, socksList, socks, onPickSocks, ratingState, onRate, onConfirmRemoval, onReasonChange, onSubmitRemoval, onDeclineRemoval }) {
   const saving = ratingState?.saving ?? false;
   const saved = ratingState?.saved ?? null;
   const locked = saving || saved !== null;
@@ -67,6 +68,8 @@ function OutfitCard({ outfit, name, onNameChange, ratingState, onRate, onConfirm
         {outfit.map((item) => (
           <OutfitItemTile key={item.id} item={item} />
         ))}
+        {/* Optional extra card: pick socks for this outfit. */}
+        <SocksControl socksList={socksList} value={socks} onPick={onPickSocks} disabled={saving} />
       </div>
 
       <div className="outfit-name-field">
@@ -181,11 +184,32 @@ function OutfitCard({ outfit, name, onNameChange, ratingState, onRate, onConfirm
 function useOutfitActions(outfits) {
   const [ratings, setRatings] = useState({}); // { [index]: {...} }
   const [names, setNames] = useState({}); // { [index]: string }
+  const [socksPicks, setSocksPicks] = useState({}); // { [index]: sock item | null }
   const { showToast } = useToast();
 
   function resetRatings() {
     setRatings({});
     setNames({});
+    setSocksPicks({});
+  }
+
+  // Picks socks for the outfit at `index`. Before the outfit is saved the
+  // choice is just remembered (it goes out with the thumbs up/down POST);
+  // once it exists, it's saved right away with PATCH. Returns true on success.
+  async function handlePickSocks(index, sock) {
+    const existingId = ratings[index]?.outfitId;
+    if (existingId) {
+      try {
+        await apiClient.patch(`/outfits/${existingId}/`, { socks: sock ? sock.id : null });
+        showToast(sock ? "Socks saved." : "Socks removed.", "success");
+      } catch (err) {
+        console.error("Failed to save socks:", err);
+        showToast("Couldn't save socks.", "error");
+        return false;
+      }
+    }
+    setSocksPicks((prev) => ({ ...prev, [index]: sock }));
+    return true;
   }
 
   function setName(index, value) {
@@ -209,6 +233,8 @@ function useOutfitActions(outfits) {
         // Blank means unnamed on the model -- "Custom Outfit" is a
         // display-time fallback, not something we send.
         ...(name ? { name } : {}),
+        // Optional socks chosen on the card ("No socks" = leave it out).
+        ...(socksPicks[index] ? { socks: socksPicks[index].id } : {}),
       });
       setRatings((prev) => ({
         ...prev,
@@ -327,6 +353,8 @@ function useOutfitActions(outfits) {
     ratings,
     names,
     setName,
+    socksPicks,
+    handlePickSocks,
     handleRate,
     handleConfirmRemoval,
     handleReasonChange,
@@ -337,6 +365,7 @@ function useOutfitActions(outfits) {
 }
 
 function OutfitResultList({ outfits, actions }) {
+  const socksList = useSocksList(); // the user's socks, loaded once for all cards
   if (outfits.length === 0) return null;
   return (
     <div className="outfit-list">
@@ -346,6 +375,9 @@ function OutfitResultList({ outfits, actions }) {
           outfit={outfit}
           name={actions.names[index] ?? ""}
           onNameChange={(value) => actions.setName(index, value)}
+          socksList={socksList}
+          socks={actions.socksPicks[index] ?? null}
+          onPickSocks={(sock) => actions.handlePickSocks(index, sock)}
           ratingState={actions.ratings[index]}
           onRate={(rating) => actions.handleRate(index, rating)}
           onConfirmRemoval={() => actions.handleConfirmRemoval(index)}
