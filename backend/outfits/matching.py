@@ -21,6 +21,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from closet.models import ClothingItem
+from closet.formality import ITEM_TYPE_FORMALITY
 from .colors import outfit_colors_ok
 from .models import Outfit, WearLog
 from .weather import get_current_weather_band
@@ -134,6 +135,26 @@ def _disliked_color_counts(user) -> Counter:
     )
     return Counter(_color_key(o.items.all()) for o in disliked)
 
+# Pattern values that mean "no pattern": the tagger writes "solid" for plain
+# garments and "" when it's unsure or the item isn't processed yet.
+NO_PATTERN = {"", "solid"}
+
+# Items in one outfit may differ by at most this many formality levels
+# (1 athletic, 2 casual, 3 smart casual, 4 formal; see closet/formality.py).
+MAX_FORMALITY_GAP = 1
+
+
+def _patterns_ok(outfit_items) -> bool:
+    """At most one patterned piece per outfit (stripes + plaid clash)."""
+    patterned = sum(1 for i in outfit_items if (i.pattern or "").strip().lower() not in NO_PATTERN)
+    return patterned <= 1
+
+
+def _formality_ok(outfit_items) -> bool:
+    """Pieces must be within MAX_FORMALITY_GAP levels of each other, so
+    leggings never go with dress shoes. Items with no (or an unknown) type fit anything."""
+    levels = [ITEM_TYPE_FORMALITY[i.item_type] for i in outfit_items if i.item_type in ITEM_TYPE_FORMALITY]
+    return len(levels) < 2 or max(levels) - min(levels) <= MAX_FORMALITY_GAP
 
 def _generate_combos(tops, bottoms, shoes, outerwear, cap=None, skip=None, jacket_optional=True):
     """
@@ -150,11 +171,14 @@ def _generate_combos(tops, bottoms, shoes, outerwear, cap=None, skip=None, jacke
         outfit_items = [top, bottom, shoe]
         if jacket is not None:
             outfit_items.append(jacket)
-
         if not outfit_colors_ok(outfit_items):
             continue  # colors clash, skip this combo
         if not _styles_compatible(outfit_items):
             continue  # e.g. athletic leggings with dress shoes
+        if not _patterns_ok(outfit_items):
+            continue  # two patterned pieces clash
+        if not _formality_ok(outfit_items):
+            continue  # e.g. a tee with dress shoes
         if skip and frozenset(i.id for i in outfit_items) in skip:
             continue  # the user removed this exact outfit
 
