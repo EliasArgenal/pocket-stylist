@@ -86,6 +86,7 @@ main {
 }
 
 .closet-card-swatch {
+  position: relative;
   aspect-ratio: 4 / 5;
   width: 100%;
 }
@@ -1552,4 +1553,61 @@ button.outfit-item-add:disabled {
 
 .packing-item-done {
   opacity: 0.7;
+}
+
+/* ---- Demo closet ---- */
+
+.closet-card-demo-badge {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--color-ink);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.demo-menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.demo-menu-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.3rem);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 0.3rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+.demo-menu-popover button {
+  padding: 0.55rem 0.75rem;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  text-align: left;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.demo-menu-popover button:hover:not(:disabled) {
+  background: var(--color-bg);
+}
+
+.demo-menu-popover button:disabled {
+  color: var(--color-ink-soft);
+  cursor: not-allowed;
 }
