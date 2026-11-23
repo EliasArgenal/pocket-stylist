@@ -3,6 +3,9 @@
 import base64
 import io
 import requests
+import os
+import json
+from django.conf import settings
 
 from .link_reader import read_product_link
 from .tagging import remove_background, classify_attributes
@@ -217,6 +220,55 @@ class ClothingItemViewSet(viewsets.ModelViewSet): #viewset gives a list of actio
         item.deleted_at = None
         item.save()
         return Response(self.get_serializer(item).data, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=["post"], url_path="demo/load")
+    def load(self, request):
+        """POST /api/closet/demo/load/"""
+        manifest_path = os.path.join(settings.BASE_DIR, 'demo_closet', 'manifest.json')
+        if not os.path.exists(manifest_path):
+            return Response({"error": "Manifest not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        with open(manifest_path, 'r') as f:
+            manifest = json.load(f)
+
+        created_count = 0
+        for entry in manifest:
+            filename = entry["filename"]
+            filepath = os.path.join(settings.BASE_DIR, 'demo_closet', filename)
+
+            # Skip if already loaded (check by filename in image field or a specific naming convention)
+            if ClothingItem.objects.filter(owner=request.user, is_demo=True, notes=f"demo:{filename}").exists():
+                continue
+            
+            if not os.path.exists(filepath):
+                continue # Skip if the physical file isn't there
+
+            item = ClothingItem(
+                owner=request.user,
+                category=entry["category"],
+                item_type=entry["item_type"],
+                color=entry["color"],
+                pattern=entry["pattern"],
+                is_demo=True,
+                notes=f"demo:{filename}" # Store filename in notes to track duplicates
+            )
+            
+            # Save the raw image directly (skip CLIP/rembg)
+            with open(filepath, 'rb') as img_file:
+                item.image.save(filename, img_file, save=False)
+                img_file.seek(0)
+                item.processed_image.save(filename, img_file, save=False)
+            
+            item.save()
+            created_count += 1
+
+        return Response({"message": f"Successfully loaded {created_count} demo items."})
+
+    @action(detail=False, methods=["delete"], url_path="demo/clear")
+    def clear(self, request):
+        """DELETE /api/closet/demo/clear/"""
+        deleted_count, _ = ClothingItem.objects.filter(owner=request.user, is_demo=True).delete()
+        return Response({"message": f"Successfully removed {deleted_count} demo items."})
 
 class TagEditViewSet(viewsets.ReadOnlyModelViewSet):
     """
