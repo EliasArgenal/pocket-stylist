@@ -89,8 +89,10 @@ class ClothingItem(models.Model):
         help_text="Specific sub-category like hoodie or Jeans"
     )
     
+    is_demo = models.BooleanField(default=False)
     is_deleted = models.BooleanField(default=False, db_index=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
+
 
     objects = ActiveClothingItemManager()  
     all_objects = models.Manager() 
