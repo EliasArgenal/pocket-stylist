@@ -18,6 +18,13 @@ const CATEGORY_OPTIONS = [
   { value: "SOCKS", label: "Socks" },
 ];
 
+// Demo items are marked on the backend (`is_demo`), but the closet serializer
+// doesn't send that field yet. The loader also stamps `notes` with
+// "demo:<filename>", so fall back to that until `is_demo` is exposed.
+function isDemoItem(item) {
+  return item.is_demo === true || (item.notes ?? "").startsWith("demo:");
+}
+
 function capitalize(str) {
   if (!str) return "";
   return str.charAt(0).toUpperCase() + str.slice(1);
@@ -64,6 +71,7 @@ function ClosetCard({ item, cardState, onStartEdit, onCancelEdit, onDraftChange,
         ) : (
           <span className="closet-card-image-fallback">No image</span>
         )}
+        {isDemoItem(item) && <span className="closet-card-demo-badge">Demo</span>}
       </div>
       <div className="closet-card-body">
         <p className="closet-card-name">{title || "Untitled item"}</p>
@@ -86,7 +94,7 @@ function ClosetCard({ item, cardState, onStartEdit, onCancelEdit, onDraftChange,
           <p className="closet-card-meta">{styleLine(item.occasions)}</p>
         )}
         {item.brand && <p className="closet-card-meta">{item.brand}</p>}
-        {item.notes && <p className="closet-card-notes">{item.notes}</p>}
+        {item.notes && !isDemoItem(item) && <p className="closet-card-notes">{item.notes}</p>}
 
         {editing && (
           <div className="closet-card-edit-form">
@@ -230,6 +238,12 @@ export default function Home() {
 
   const { showToast } = useToast();
 
+  // Demo closet: demoBusy is null | "loading" | "clearing".
+  const [demoBusy, setDemoBusy] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmingClearDemo, setConfirmingClearDemo] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0); // bump to re-fetch the closet
+
   useEffect(() => {
     let cancelled = false;
 
@@ -252,7 +266,46 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
+
+  // POST /closet/items/demo/load/ adds the demo items next to the user's own
+  // (running it again adds nothing). It answers { message: "Successfully
+  // loaded N demo items." }, so the count is read out of the message.
+  async function loadDemo() {
+    setMenuOpen(false);
+    setDemoBusy("loading");
+    try {
+      const res = await apiClient.post("/closet/items/demo/load/");
+      const count = Number(/(\d+)/.exec(res.data?.message ?? "")?.[1] ?? 0);
+      showToast(
+        count > 0 ? `${count} demo items added` : "The demo closet is already loaded.",
+        "success"
+      );
+      setReloadKey((n) => n + 1);
+    } catch (err) {
+      console.error("Failed to load demo closet:", err);
+      showToast("Couldn't load the demo closet.", "error");
+    } finally {
+      setDemoBusy(null);
+    }
+  }
+
+  // DELETE /closet/items/demo/clear/ removes only the demo items.
+  async function clearDemo() {
+    setDemoBusy("clearing");
+    try {
+      const res = await apiClient.delete("/closet/items/demo/clear/");
+      const count = Number(/(\d+)/.exec(res.data?.message ?? "")?.[1] ?? 0);
+      showToast(count > 0 ? `${count} demo items removed` : "There were no demo items to remove.", "success");
+      setConfirmingClearDemo(false);
+      setReloadKey((n) => n + 1);
+    } catch (err) {
+      console.error("Failed to clear demo closet:", err);
+      showToast("Couldn't clear the demo items.", "error");
+    } finally {
+      setDemoBusy(null);
+    }
+  }
 
   function patchCardState(id, patch) {
     setCardStates((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
@@ -433,6 +486,8 @@ export default function Home() {
     setColorFilter("");
   }
 
+  const hasDemoItems = items.some(isDemoItem);
+
   return (
     <div>
       <div className="closet-header">
@@ -444,7 +499,77 @@ export default function Home() {
               : `${items.length} items`
             : ""}
         </span>
+        {status === "ready" && (
+          <div className="demo-menu">
+            <button
+              type="button"
+              className="upload-secondary-btn"
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              disabled={demoBusy !== null}
+            >
+              Demo ▾
+            </button>
+            {menuOpen && (
+              <div className="demo-menu-popover" role="menu">
+                <button type="button" role="menuitem" onClick={loadDemo}>
+                  Load demo closet
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={!hasDemoItems}
+                  title={hasDemoItems ? undefined : "No demo items in your closet"}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setConfirmingClearDemo(true);
+                  }}
+                >
+                  Clear demo
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
+
+      {demoBusy && (
+        <div className="upload-progress" role="status" aria-live="polite">
+          <span className="upload-spinner" aria-hidden="true" />
+          <span>
+            {demoBusy === "loading"
+              ? "Adding the demo closet — this can take a few seconds…"
+              : "Removing the demo items…"}
+          </span>
+        </div>
+      )}
+
+      {confirmingClearDemo && (
+        <div className="outfit-removal-confirm" role="alertdialog" aria-label="Clear the demo items?">
+          <p className="outfit-removal-text">
+            Remove all demo items? Items you uploaded yourself are not touched.
+          </p>
+          <div className="outfit-removal-actions">
+            <button
+              type="button"
+              className="outfit-removal-btn outfit-removal-btn-confirm"
+              onClick={clearDemo}
+              disabled={demoBusy !== null}
+            >
+              {demoBusy === "clearing" ? "Removing…" : "Yes, remove demo items"}
+            </button>
+            <button
+              type="button"
+              className="outfit-removal-btn"
+              onClick={() => setConfirmingClearDemo(false)}
+              disabled={demoBusy !== null}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {status === "ready" && items.length > 0 && (
         <div className="closet-filters">
@@ -523,6 +648,15 @@ export default function Home() {
           <Link to="/upload" className="closet-empty-cta">
             Upload your first item
           </Link>
+          <p className="closet-empty-text">or try the app with sample clothes:</p>
+          <button
+            type="button"
+            className="upload-secondary-btn"
+            onClick={loadDemo}
+            disabled={demoBusy !== null}
+          >
+            {demoBusy === "loading" ? "Loading demo closet…" : "Load demo closet"}
+          </button>
         </div>
       )}
 
