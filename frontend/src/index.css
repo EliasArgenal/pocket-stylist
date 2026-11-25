@@ -1087,7 +1087,7 @@ main {
   overflow: hidden;
 }
 
-.buy-card-rank {
+.buy-card-category {
   position: absolute;
   top: 0.6rem;
   left: 0.6rem;
@@ -1098,6 +1098,10 @@ main {
   font-size: 0.8rem;
   font-weight: 600;
   color: var(--color-ink);
+}
+
+.buy-card-empty {
+  opacity: 0.6;
 }
 
 .buy-card-swatch {
