@@ -347,6 +347,37 @@ def classify_attributes(image: Image.Image) -> dict[str, Any]:
         "weather_bands": weather_bands,
     }
 
+def _apply_user_corrections(attrs: dict, user) -> dict:
+    """Checks the user's TagEdit history and overrides auto-tags quietly."""
+    from .models import TagEdit
+    
+    if not user:
+        return attrs
+
+    # Fetch the user's past corrections
+    edits = TagEdit.objects.filter(owner=user)
+    if not edits.exists():
+        return attrs
+
+    # Map the database field names to the dictionary keys used in tagging
+    field_map = {
+        "COLOR": "color",
+        "TYPE": "item_type",
+        "CATEGORY": "category",
+        "PATTERN": "pattern"
+    }
+
+    for edit in edits:
+        attr_key = field_map.get(edit.field)
+        if not attr_key:
+            continue
+
+        # STRATEGY 1: Auto-label match (Instant, no ML required)
+        # If the AI just guessed "blue", and the user once changed "blue" to "navy"
+        if str(attrs.get(attr_key)) == str(edit.old_value):
+            attrs[attr_key] = edit.new_value
+    return attrs
+
  #3 Tagging clothed item 
 
 def tag_clothing_item(clothing_item) -> None:
@@ -372,6 +403,8 @@ def tag_clothing_item(clothing_item) -> None:
         )
 
         attrs = classify_attributes(processed)
+
+        attrs = _apply_user_corrections(attrs, clothing_item.owner)
 
         if not clothing_item.category and attrs.get("category"):
             clothing_item.category = attrs["category"]
