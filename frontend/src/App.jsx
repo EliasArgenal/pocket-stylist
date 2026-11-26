@@ -7,6 +7,7 @@ import BestNextBuy from "./pages/BestNextBuy.jsx";
 import WearHistory from "./pages/WearHistory.jsx";
 import Collections from "./pages/Collections.jsx";
 import CollectionTrip from "./pages/CollectionTrip.jsx";
+import ErrorBoundary from "./ErrorBoundary.jsx";
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
         <Link to="/best-next-buy">Best Next Buy</Link>
       </nav>
       <main>
+        <ErrorBoundary>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/upload" element={<Upload />} />
@@ -31,6 +33,7 @@ export default function App() {
           <Route path="/collections/:id" element={<CollectionTrip />} />
           <Route path="/best-next-buy" element={<BestNextBuy />} />
         </Routes>
+        </ErrorBoundary>
       </main>
     </>
   );

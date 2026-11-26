@@ -8,7 +8,10 @@
 // res.data.next, so it's just passed back into apiClient.get()).
 
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import apiClient from "../api/client";
+import { LoadingState, ErrorState, EmptyState, DemoLoadButton } from "../PageStates.jsx";
+import { loadErrorMessage } from "../errors.js";
 import { useToast } from "../ToastContext.jsx";
 import { SocksControl, useSocksList } from "../SocksPicker.jsx";
 
@@ -168,6 +171,8 @@ export default function SavedOutfits() {
   const socksList = useSocksList();
   const [outfits, setOutfits] = useState([]);
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0); // bump to retry
   const [nextUrl, setNextUrl] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
   // { [outfitId]: { removing, removeError } }
@@ -189,13 +194,15 @@ export default function SavedOutfits() {
       })
       .catch((err) => {
         console.error("Failed to load saved outfits:", err);
-        if (!cancelled) setStatus("error");
+        if (cancelled) return;
+        setLoadError(loadErrorMessage(err, "your saved outfits"));
+        setStatus("error");
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   async function handleLoadMore() {
     if (!nextUrl) return;
@@ -208,6 +215,7 @@ export default function SavedOutfits() {
       setNextUrl(res.data?.next ?? null);
     } catch (err) {
       console.error("Failed to load more saved outfits:", err);
+      showToast("Couldn't load more outfits. Try again.", "error");
     } finally {
       setLoadingMore(false);
     }
@@ -282,22 +290,19 @@ export default function SavedOutfits() {
         <p className="outfit-subtitle">Every outfit you've given a thumbs up.</p>
       </div>
 
-      {status === "loading" && <p className="closet-status">Loading your saved outfits…</p>}
+      {status === "loading" && <LoadingState message="Loading your saved outfits…" />}
 
-      {status === "error" && (
-        <p className="closet-status closet-status-error">
-          Couldn't load your saved outfits. Make sure the backend is running and
-          VITE_API_TOKEN is set (see src/api/client.js).
-        </p>
-      )}
+      {status === "error" && <ErrorState message={loadError} onRetry={() => setAttempt((n) => n + 1)} />}
 
       {status === "ready" && outfits.length === 0 && (
-        <div className="closet-empty">
-          <p className="closet-empty-title">No saved outfits yet</p>
-          <p className="closet-empty-text">
-            Give an outfit a thumbs up on the Create Outfit page and it'll show up here.
-          </p>
-        </div>
+        <EmptyState
+          title="No saved outfits yet"
+          text="Give an outfit a thumbs up on the Create Outfit page and it'll show up here."
+        >
+          <Link to="/outfit" className="closet-empty-cta">
+            Create an outfit
+          </Link>
+        </EmptyState>
       )}
 
       {status === "ready" && outfits.length > 0 && (

@@ -9,7 +9,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import apiClient from "../api/client";
 import { useToast } from "../ToastContext.jsx";
-import { extractFieldErrors } from "../errors.js";
+import { extractFieldErrors, loadErrorMessage } from "../errors.js";
+import { LoadingState, ErrorState, EmptyState } from "../PageStates.jsx";
 
 export const MAX_TRIP_DAYS = 60;
 
@@ -136,6 +137,8 @@ export default function Collections() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState("");
+  const { showToast } = useToast();
 
   useEffect(() => {
     let cancelled = false;
@@ -151,6 +154,7 @@ export default function Collections() {
       .catch((err) => {
         if (cancelled) return;
         console.error("Failed to load trips:", err);
+        setLoadError(loadErrorMessage(err, "your trips"));
         setStatus("error");
       });
     return () => {
@@ -167,6 +171,7 @@ export default function Collections() {
       setNext(res.data?.next ?? null);
     } catch (err) {
       console.error("Failed to load more trips:", err);
+      showToast("Couldn't load more trips. Try again.", "error");
     } finally {
       setLoadingMore(false);
     }
@@ -185,25 +190,16 @@ export default function Collections() {
 
       {showForm && <NewTripForm onCancel={() => setShowForm(false)} />}
 
-      {status === "loading" && <p className="closet-status">Loading trips…</p>}
+      {status === "loading" && <LoadingState message="Loading trips…" />}
 
-      {status === "error" && (
-        <div>
-          <p className="closet-status closet-status-error">
-            Couldn't load your trips. Make sure the backend is running and VITE_API_TOKEN is set (see
-            src/api/client.js).
-          </p>
-          <button type="button" className="upload-secondary-btn" onClick={() => setAttempt((n) => n + 1)}>
-            Try again
-          </button>
-        </div>
-      )}
+      {status === "error" && <ErrorState message={loadError} onRetry={() => setAttempt((n) => n + 1)} />}
 
       {status === "ready" && trips.length === 0 && !showForm && (
-        <div className="closet-empty">
-          <p>No trips yet</p>
-          <p className="closet-empty-sub">Create a trip to plan which saved outfits to pack.</p>
-        </div>
+        <EmptyState title="No trips yet" text="Create a trip to plan which saved outfits to pack.">
+          <button type="button" className="closet-empty-cta closet-empty-cta-button" onClick={() => setShowForm(true)}>
+            New trip
+          </button>
+        </EmptyState>
       )}
 
       {status === "ready" && trips.length > 0 && (

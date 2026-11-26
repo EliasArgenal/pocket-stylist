@@ -17,6 +17,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import apiClient from "../api/client";
 import { typeLabel } from "../itemTypes";
+import { loadErrorMessage } from "../errors.js";
+import { LoadingState, ErrorState, EmptyState, DemoLoadButton } from "../PageStates.jsx";
 
 const USE_MOCK = import.meta.env.VITE_MOCK_BEST_NEXT_BUY === "true";
 
@@ -89,6 +91,7 @@ export default function BestNextBuy() {
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
   const [suggestions, setSuggestions] = useState([]);
   const [attempt, setAttempt] = useState(0); // bump to retry
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -108,6 +111,7 @@ export default function BestNextBuy() {
       .catch((err) => {
         if (cancelled) return;
         console.error("Failed to load best next buy:", err);
+        setLoadError(loadErrorMessage(err, "your suggestions"));
         setStatus("error");
       });
 
@@ -125,35 +129,20 @@ export default function BestNextBuy() {
         The best piece to buy in each category to unlock the most new outfits with what's already in your closet.
       </p>
 
-      {status === "loading" && (
-        <div className="upload-progress" role="status" aria-live="polite">
-          <span className="upload-spinner" aria-hidden="true" />
-          <span>Working out what to buy next — this can take a few seconds…</span>
-        </div>
-      )}
+      {status === "loading" && <LoadingState message="Working out what to buy next — this can take a few seconds…" />}
 
-      {status === "error" && (
-        <div>
-          <p className="closet-status closet-status-error">
-            Couldn't load suggestions. Make sure the backend is running and VITE_API_TOKEN is set (see
-            src/api/client.js).
-          </p>
-          <button type="button" className="upload-secondary-btn" onClick={() => setAttempt((n) => n + 1)}>
-            Try again
-          </button>
-        </div>
-      )}
+      {status === "error" && <ErrorState message={loadError} onRetry={() => setAttempt((n) => n + 1)} />}
 
       {status === "ready" && suggestions.length === 0 && (
-        <div className="closet-empty">
-          <p>Add more items to your closet first.</p>
-          <p className="closet-empty-sub">
-            Suggestions show up once you have a few tops, bottoms or shoes to build outfits from.
-          </p>
+        <EmptyState stacked
+          title="Add more items to your closet first."
+          text="Suggestions show up once you have a few tops, bottoms or shoes to build outfits from."
+        >
           <Link to="/upload" className="closet-empty-cta">
-            Add an item
+            Upload an item
           </Link>
-        </div>
+          <DemoLoadButton onLoaded={() => setAttempt((n) => n + 1)} />
+        </EmptyState>
       )}
 
       {status === "ready" && suggestions.length > 0 && (

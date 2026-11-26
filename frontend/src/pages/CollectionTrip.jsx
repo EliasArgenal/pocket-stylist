@@ -13,7 +13,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import apiClient from "../api/client";
 import { useToast } from "../ToastContext.jsx";
-import { extractFieldErrors } from "../errors.js";
+import { extractFieldErrors, loadErrorMessage } from "../errors.js";
+import { LoadingState, ErrorState, EmptyState } from "../PageStates.jsx";
 import { OutfitTiles } from "../OutfitTiles.jsx";
 import { typeLabel } from "../itemTypes.js";
 import { MAX_TRIP_DAYS, validateTrip, daysLabel, outfitsLabel } from "./Collections.jsx";
@@ -108,9 +109,12 @@ function OutfitPicker({ trip, onAdd, onClose }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0); // bump to retry
 
   useEffect(() => {
     let cancelled = false;
+    setStatus("loading");
     apiClient
       .get("/outfits/", { params: { rating: "UP" } })
       .then((res) => {
@@ -122,12 +126,13 @@ function OutfitPicker({ trip, onAdd, onClose }) {
       .catch((err) => {
         if (cancelled) return;
         console.error("Failed to load saved outfits:", err);
+        setLoadError(loadErrorMessage(err, "your saved outfits"));
         setStatus("error");
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   async function loadMore() {
     setLoadingMore(true);
@@ -137,6 +142,7 @@ function OutfitPicker({ trip, onAdd, onClose }) {
       setNext(res.data?.next ?? null);
     } catch (err) {
       console.error("Failed to load more saved outfits:", err);
+      setError("Couldn't load more saved outfits. Try again.");
     } finally {
       setLoadingMore(false);
     }
@@ -159,14 +165,17 @@ function OutfitPicker({ trip, onAdd, onClose }) {
         </button>
       </div>
 
-      {status === "loading" && <p className="closet-status">Loading saved outfits…</p>}
-      {status === "error" && (
-        <p className="closet-status closet-status-error">Couldn't load your saved outfits.</p>
-      )}
+      {status === "loading" && <LoadingState message="Loading saved outfits…" />}
+      {status === "error" && <ErrorState message={loadError} onRetry={() => setAttempt((n) => n + 1)} />}
       {status === "ready" && outfits.length === 0 && (
-        <p className="closet-status">
-          No saved outfits yet. Give an outfit a thumbs up on Create Outfit to save it.
-        </p>
+        <EmptyState
+          title="No saved outfits yet"
+          text="Give an outfit a thumbs up on Create Outfit to save it, then add it here."
+        >
+          <Link to="/outfit" className="closet-empty-cta">
+            Create an outfit
+          </Link>
+        </EmptyState>
       )}
       {error && <p className="outfit-feedback-note outfit-feedback-note-error">{error}</p>}
 
@@ -236,12 +245,14 @@ function PackingList({ tripId, outfitIds }) {
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
   const [checked, setChecked] = useState(() => new Set());
   const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState("");
 
   // Refetch whenever the trip's outfits change (add / remove).
   const outfitsKey = outfitIds.join(",");
 
   useEffect(() => {
     let cancelled = false;
+    setStatus((prev) => (prev === "ready" ? "ready" : "loading"));
     apiClient
       .get(`/collections/${tripId}/packing_list/`)
       .then((res) => {
@@ -252,6 +263,7 @@ function PackingList({ tripId, outfitIds }) {
       .catch((err) => {
         if (cancelled) return;
         console.error("Failed to load packing list:", err);
+        setLoadError(loadErrorMessage(err, "the packing list"));
         // Keep showing the last good list if a refresh fails.
         setStatus((prev) => (prev === "ready" ? "ready" : "error"));
       });
@@ -280,21 +292,12 @@ function PackingList({ tripId, outfitIds }) {
     <section className="packing" aria-label="Packing list">
       <h2 className="packing-title">Packing list</h2>
 
-      {status === "loading" && <p className="closet-status">Loading packing list…</p>}
+      {status === "loading" && <LoadingState message="Loading packing list…" />}
 
-      {status === "error" && (
-        <div>
-          <p className="closet-status closet-status-error">Couldn't load the packing list.</p>
-          <button type="button" className="upload-secondary-btn" onClick={() => setAttempt((n) => n + 1)}>
-            Try again
-          </button>
-        </div>
-      )}
+      {status === "error" && <ErrorState message={loadError} onRetry={() => setAttempt((n) => n + 1)} />}
 
       {status === "ready" && total === 0 && (
-        <div className="closet-empty">
-          <p>Add outfits to this trip to see what to pack</p>
-        </div>
+        <EmptyState title="Nothing to pack yet" text="Add outfits to this trip to see what to pack" />
       )}
 
       {status === "ready" && total > 0 && (
@@ -365,6 +368,7 @@ export default function CollectionTrip() {
   const [deleting, setDeleting] = useState(false);
   const [removingId, setRemovingId] = useState(null);
   const [attempt, setAttempt] = useState(0);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -379,6 +383,7 @@ export default function CollectionTrip() {
       .catch((err) => {
         if (cancelled) return;
         console.error("Failed to load trip:", err);
+        setLoadError(loadErrorMessage(err, "this trip"));
         setStatus(err.response?.status === 404 ? "notfound" : "error");
       });
     return () => {
@@ -427,7 +432,7 @@ export default function CollectionTrip() {
     }
   }
 
-  if (status === "loading") return <p className="closet-status">Loading trip…</p>;
+  if (status === "loading") return <LoadingState message="Loading trip…" />;
 
   if (status === "notfound") {
     return (
@@ -443,10 +448,10 @@ export default function CollectionTrip() {
   if (status === "error") {
     return (
       <div>
-        <p className="closet-status closet-status-error">Couldn't load this trip.</p>
-        <button type="button" className="upload-secondary-btn" onClick={() => setAttempt((n) => n + 1)}>
-          Try again
-        </button>
+        <Link to="/collections" className="trip-back">
+          ← All trips
+        </Link>
+        <ErrorState message={loadError} onRetry={() => setAttempt((n) => n + 1)} />
       </div>
     );
   }
@@ -527,10 +532,15 @@ export default function CollectionTrip() {
       {pickerOpen && <OutfitPicker trip={trip} onAdd={addOutfit} onClose={() => setPickerOpen(false)} />}
 
       {outfits.length === 0 ? (
-        <div className="closet-empty">
-          <p>No outfits in this trip yet.</p>
-          <p className="closet-empty-sub">Use "Add outfit" to pick from your saved outfits.</p>
-        </div>
+        <EmptyState title="No outfits in this trip yet" text={'Pick some of your saved outfits to pack for this trip.'}>
+          <button
+            type="button"
+            className="closet-empty-cta closet-empty-cta-button"
+            onClick={() => setPickerOpen(true)}
+          >
+            Add outfit
+          </button>
+        </EmptyState>
       ) : (
         <div className="outfit-list trip-outfits">
           {outfits.map((outfit) => (

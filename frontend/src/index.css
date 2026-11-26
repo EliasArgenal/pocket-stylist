@@ -1615,3 +1615,38 @@ button.outfit-item-add:disabled {
   color: var(--color-ink-soft);
   cursor: not-allowed;
 }
+
+/* ---- Shared loading / error / empty states ---- */
+
+.page-error {
+  margin: 1rem 0;
+}
+
+.closet-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.closet-empty-actions-stacked {
+  flex-direction: column;
+}
+
+.closet-empty-actions .closet-empty-cta {
+  margin-top: 0;
+}
+
+.closet-empty-link {
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 0.7rem 1.2rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  text-decoration: none;
+}

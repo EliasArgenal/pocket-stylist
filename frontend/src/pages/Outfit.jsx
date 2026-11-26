@@ -3,7 +3,10 @@
 // browse/save a suggested outfit.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import apiClient from "../api/client";
+import { LoadingState, ErrorState, EmptyState, DemoLoadButton } from "../PageStates.jsx";
+import { loadErrorMessage, actionErrorMessage } from "../errors.js";
 import { useToast } from "../ToastContext.jsx";
 import { SocksControl, useSocksList } from "../SocksPicker.jsx";
 
@@ -443,6 +446,8 @@ function ContextPanel() {
   const [weatherInfo, setWeatherInfo] = useState(null); // { band, location, when, note }
   const [suggestions, setSuggestions] = useState([]);
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0); // bump to retry
   // Paging: `seed` fixes the shuffled order so page 2 continues page 1; a new
   // search (any filter change) starts over on page 1 with a fresh shuffle.
   const [page, setPage] = useState(1);
@@ -493,7 +498,7 @@ function ContextPanel() {
         setWeatherInfo(Array.isArray(res.data) ? null : res.data?.weather ?? null);
         if (!Array.isArray(res.data)) {
           setMeta({
-            total: res.data?.total ?? outfits.length,
+            total: res.data?.total ?? (Array.isArray(outfits) ? outfits.length : 0),
             pages: res.data?.pages ?? 1,
             pageSize: res.data?.page_size ?? 6,
           });
@@ -502,14 +507,16 @@ function ContextPanel() {
       })
       .catch((err) => {
         console.error("Failed to load outfit suggestions:", err);
-        if (!cancelled) setStatus("error");
+        if (cancelled) return;
+        setLoadError(loadErrorMessage(err, "outfit suggestions"));
+        setStatus("error");
       });
 
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterKey, page, seed]);
+  }, [filterKey, page, seed, attempt]);
 
   function goToPage(p) {
     setPage(p);
@@ -638,23 +645,20 @@ function ContextPanel() {
         </p>
       )}
 
-      {status === "loading" && <p className="closet-status">Finding outfits…</p>}
+      {status === "loading" && <LoadingState message="Finding outfits…" />}
 
-      {status === "error" && (
-        <p className="closet-status closet-status-error">
-          Couldn't load suggestions. Make sure the backend is running and VITE_API_TOKEN is set (see
-          src/api/client.js).
-        </p>
-      )}
+      {status === "error" && <ErrorState message={loadError} onRetry={() => setAttempt((n) => n + 1)} />}
 
       {status === "ready" && suggestions.length === 0 && (
-        <div className="closet-empty">
-          <p className="closet-empty-title">No outfit suggestions yet</p>
-          <p className="closet-empty-text">
-            Either your closet is missing a top, bottom, or pair of shoes, none of your current pieces are a
-            confident color match yet, or nothing fits the occasion/weather filters above — try loosening them.
-          </p>
-        </div>
+        <EmptyState stacked
+          title="No outfit suggestions yet"
+          text="Either your closet is missing a top, bottom, or pair of shoes, none of your current pieces are a confident color match yet, or nothing fits the occasion/weather filters above — try loosening them."
+        >
+          <Link to="/upload" className="closet-empty-cta">
+            Upload an item
+          </Link>
+          <DemoLoadButton onLoaded={() => setAttempt((n) => n + 1)} />
+        </EmptyState>
       )}
 
       {status === "ready" && meta.total > 0 && (
@@ -676,10 +680,13 @@ function ContextPanel() {
 function ManualPanel() {
   const [items, setItems] = useState([]);
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0); // bump to retry
   const [selectedIds, setSelectedIds] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
+    setStatus("loading");
 
     apiClient
       .get("/closet/items/")
@@ -691,13 +698,15 @@ function ManualPanel() {
       })
       .catch((err) => {
         console.error("Failed to load closet items:", err);
-        if (!cancelled) setStatus("error");
+        if (cancelled) return;
+        setLoadError(loadErrorMessage(err, "your closet"));
+        setStatus("error");
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   function toggleSelected(id) {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -725,20 +734,20 @@ function ManualPanel() {
 
   return (
     <div>
-      {status === "loading" && <p className="closet-status">Loading your closet…</p>}
+      {status === "loading" && <LoadingState message="Loading your closet…" />}
 
-      {status === "error" && (
-        <p className="closet-status closet-status-error">
-          Couldn't load your closet. Make sure the backend is running and VITE_API_TOKEN is set (see
-          src/api/client.js).
-        </p>
-      )}
+      {status === "error" && <ErrorState message={loadError} onRetry={() => setAttempt((n) => n + 1)} />}
 
       {status === "ready" && items.length === 0 && (
-        <div className="closet-empty">
-          <p className="closet-empty-title">Your closet is empty</p>
-          <p className="closet-empty-text">Upload a few pieces first, then come back to build an outfit manually.</p>
-        </div>
+        <EmptyState stacked
+          title="Your closet is empty"
+          text="Upload a few pieces first, then come back to build an outfit manually."
+        >
+          <Link to="/upload" className="closet-empty-cta">
+            Upload an item
+          </Link>
+          <DemoLoadButton onLoaded={() => setAttempt((n) => n + 1)} />
+        </EmptyState>
       )}
 
       {status === "ready" && items.length > 0 && (
@@ -839,7 +848,7 @@ function ChatPanel() {
         setStatus("error");
       } else {
         console.error("Failed to get outfit suggestions from text:", err);
-        setErrorMessage("Couldn't get suggestions for that. Make sure the backend is running and VITE_API_TOKEN is set (see src/api/client.js).");
+        setErrorMessage(actionErrorMessage(err, "getting suggestions for that"));
         setStatus("error");
       }
     }
@@ -874,7 +883,11 @@ function ChatPanel() {
         </p>
       )}
 
-      {status === "error" && <p className="closet-status closet-status-error">{errorMessage}</p>}
+      {status === "loading" && <LoadingState message="Thinking about what to suggest…" />}
+
+      {status === "error" && (
+        <ErrorState message={errorMessage} onRetry={() => handleSubmit({ preventDefault() {} })} />
+      )}
 
       {status === "ready" && parsed && (parsed.occasion || parsed.datetime || parsed.weatherBand || parsed.location) && (
         <p className="outfit-manual-hint">
