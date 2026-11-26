@@ -1,15 +1,34 @@
 // Best next buy screen.
 //
-// GET /api/outfits/best_next_buy/ -> { suggestions: [{ category, color, new_outfits }] }
-// The backend (v1) tries every category x basic color the user doesn't own
-// and counts how many more outfits it would unlock, then returns the top 3.
-// It's brute force, so it can take a few seconds -- hence the loading state.
+// GET /api/outfits/best_next_buy/
+//   -> { suggestions: [{ category, item_type, color, new_outfits }] }
+// One suggestion per category (Top, Bottom, Shoes, Outerwear), each saying
+// which item to buy (e.g. "White sneakers") and how many new outfits it
+// unlocks. The page always shows one card per category, in that order; a
+// category the backend sent nothing for gets a muted "nothing to suggest" card.
 // An empty list means nothing the user could buy would unlock new outfits
 // (usually because the closet is too small), so we ask for more items.
+//
+// Mock data: the per-category endpoint (Elias) wasn't in main when this was
+// written. Set VITE_MOCK_BEST_NEXT_BUY=true in frontend/.env to show the
+// sample response below instead of calling the API.
 
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import apiClient from "../api/client";
+import { typeLabel } from "../itemTypes";
+
+const USE_MOCK = import.meta.env.VITE_MOCK_BEST_NEXT_BUY === "true";
+
+const MOCK_SUGGESTIONS = [
+  { category: "TOP", item_type: "HOODIE", color: "gray", new_outfits: 12 },
+  { category: "BOTTOM", item_type: "JEANS", color: "navy", new_outfits: 9 },
+  { category: "SHOES", item_type: "SNEAKERS", color: "white", new_outfits: 15 },
+  { category: "OUTERWEAR", item_type: "JACKET", color: "black", new_outfits: 7 },
+];
+
+// The four cards, in display order.
+const CARD_CATEGORIES = ["TOP", "BOTTOM", "SHOES", "OUTERWEAR"];
 
 const CATEGORY_LABELS = {
   TOP: "Top",
@@ -25,21 +44,39 @@ function capitalize(str) {
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-function SuggestionCard({ suggestion, rank }) {
-  const categoryLabel = CATEGORY_LABELS[suggestion.category] ?? capitalize(String(suggestion.category).toLowerCase());
+// "White sneakers". Falls back to the category word ("White top") when the
+// backend doesn't send an item_type.
+function suggestionName(suggestion, categoryLabel) {
+  const what = suggestion.item_type ? typeLabel(suggestion.item_type) : categoryLabel;
+  return `${capitalize(suggestion.color ?? "")} ${what.toLowerCase()}`.trim();
+}
+
+function SuggestionCard({ category, suggestion }) {
+  const categoryLabel = CATEGORY_LABELS[category] ?? capitalize(String(category).toLowerCase());
+
+  if (!suggestion) {
+    return (
+      <article className="buy-card buy-card-empty">
+        <span className="buy-card-category">{categoryLabel}</span>
+        <div className="buy-card-swatch" aria-hidden="true" />
+        <div className="buy-card-body">
+          <p className="buy-card-unlock">No {categoryLabel.toLowerCase()} suggestion yet.</p>
+        </div>
+      </article>
+    );
+  }
+
   const color = suggestion.color ?? "";
   const count = suggestion.new_outfits;
 
   return (
     <article className="buy-card">
-      <span className="buy-card-rank">#{rank}</span>
+      <span className="buy-card-category">{categoryLabel}</span>
       {/* The color names are plain CSS color words (black, navy, beige...);
           anything the browser doesn't know just shows the neutral fill. */}
       <div className="buy-card-swatch" style={color ? { backgroundColor: color } : undefined} aria-hidden="true" />
       <div className="buy-card-body">
-        <p className="buy-card-title">
-          {capitalize(color)} {categoryLabel}
-        </p>
+        <p className="buy-card-title">{suggestionName(suggestion, categoryLabel)}</p>
         <p className="buy-card-unlock">
           Unlocks <strong>{count}</strong> new outfit{count === 1 ? "" : "s"}
         </p>
@@ -57,12 +94,15 @@ export default function BestNextBuy() {
     let cancelled = false;
     setStatus("loading");
 
-    apiClient
-      .get("/outfits/best_next_buy/")
+    const request = USE_MOCK
+      ? new Promise((resolve) => setTimeout(() => resolve({ data: { suggestions: MOCK_SUGGESTIONS } }), 600))
+      : apiClient.get("/outfits/best_next_buy/");
+
+    request
       .then((res) => {
         if (cancelled) return;
         const list = Array.isArray(res.data?.suggestions) ? res.data.suggestions : [];
-        setSuggestions(list.slice(0, 3));
+        setSuggestions(list);
         setStatus("ready");
       })
       .catch((err) => {
@@ -82,7 +122,7 @@ export default function BestNextBuy() {
         <h1>Best next buy</h1>
       </div>
       <p className="upload-subtitle buy-subtitle">
-        The pieces that would unlock the most new outfits with what's already in your closet.
+        The best piece to buy in each category to unlock the most new outfits with what's already in your closet.
       </p>
 
       {status === "loading" && (
@@ -118,8 +158,8 @@ export default function BestNextBuy() {
 
       {status === "ready" && suggestions.length > 0 && (
         <div className="buy-grid">
-          {suggestions.map((s, i) => (
-            <SuggestionCard key={`${s.category}-${s.color}`} suggestion={s} rank={i + 1} />
+          {CARD_CATEGORIES.map((cat) => (
+            <SuggestionCard key={cat} category={cat} suggestion={suggestions.find((s) => s.category === cat)} />
           ))}
         </div>
       )}
