@@ -8,6 +8,7 @@ import apiClient from "../api/client";
 import { useToast } from "../ToastContext.jsx";
 import TypeSelect from "../TypeSelect.jsx";
 import { typeFitsCategory } from "../itemTypes.js";
+import { actionErrorMessage } from "../errors.js";
 
 function capitalize(str) {
   if (!str) return "";
@@ -177,7 +178,7 @@ function LinkUpload() {
         const messages = extractFieldErrors(err.response.data);
         setSaveErrors(messages.length > 0 ? messages : ["Something went wrong adding this item."]);
       } else {
-        setSaveErrors(["Something went wrong adding this item. Check the console for details."]);
+        setSaveErrors([actionErrorMessage(err, "adding this item")]);
       }
     } finally {
       setSaving(false);
@@ -408,7 +409,7 @@ function BatchUpload() {
         setResult(i, { state: "done" });
       } catch (err) {
         console.error("Batch upload failed for", files[i].name, err);
-        let message = "Something went wrong.";
+        let message = actionErrorMessage(err, `uploading ${files[i].name}`);
         if (err.response?.status === 401) message = "Not authenticated.";
         else if (err.response?.status === 400) {
           const msgs = extractFieldErrors(err.response.data);
@@ -610,7 +611,7 @@ export default function Upload() {
           messages.length > 0 ? messages : ["Something went wrong adding this item."]
         );
       } else {
-        setSubmitErrors(["Something went wrong adding this item. Check the console for details."]);
+        setSubmitErrors([actionErrorMessage(err, "adding this item")]);
       }
     } finally {
       setSubmitting(false);

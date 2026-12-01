@@ -8,7 +8,10 @@
 // DELETE /api/outfits/wear_log/<id>/ (204) removes one log entry.
 
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import apiClient from "../api/client";
+import { LoadingState, ErrorState, EmptyState, DemoLoadButton } from "../PageStates.jsx";
+import { loadErrorMessage } from "../errors.js";
 import { useToast } from "../ToastContext.jsx";
 import { OutfitTiles } from "../OutfitTiles.jsx";
 
@@ -75,6 +78,7 @@ export default function WearHistory() {
   const [selected, setSelected] = useState(todayKey());
   const [logState, setLogState] = useState({}); // per-log { removing, error }
   const [attempt, setAttempt] = useState(0); // bump to retry
+  const [loadError, setLoadError] = useState("");
 
   const monthParam = `${view.year}-${pad(view.month + 1)}`;
   const today = todayKey();
@@ -93,6 +97,7 @@ export default function WearHistory() {
       .catch((err) => {
         if (cancelled) return;
         console.error("Failed to load wear log:", err);
+        setLoadError(loadErrorMessage(err, "your wear history"));
         setStatus("error");
       });
     return () => {
@@ -213,24 +218,19 @@ export default function WearHistory() {
         </div>
       </div>
 
-      {status === "loading" && <p className="closet-status">Loading wear history…</p>}
+      {status === "loading" && <LoadingState message="Loading wear history…" />}
 
-      {status === "error" && (
-        <div>
-          <p className="closet-status closet-status-error">
-            Couldn't load your wear history. Make sure the backend is running and VITE_API_TOKEN is
-            set (see src/api/client.js).
-          </p>
-          <button type="button" className="upload-secondary-btn" onClick={() => setAttempt((n) => n + 1)}>
-            Try again
-          </button>
-        </div>
-      )}
+      {status === "error" && <ErrorState message={loadError} onRetry={() => setAttempt((n) => n + 1)} />}
 
       {status === "ready" && logs.length === 0 && (
-        <div className="closet-empty">
-          <p>Nothing logged yet. Use "Wore this?" on a saved outfit.</p>
-        </div>
+        <EmptyState
+          title="Nothing logged yet"
+          text={'Use "Wore this?" on a saved outfit and it will show up on the calendar.'}
+        >
+          <Link to="/saved-outfits" className="closet-empty-cta">
+            Go to Saved Outfits
+          </Link>
+        </EmptyState>
       )}
 
       {status === "ready" && logs.length > 0 && !selected && (

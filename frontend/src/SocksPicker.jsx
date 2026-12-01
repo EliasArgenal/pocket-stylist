@@ -12,6 +12,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import apiClient from "./api/client";
+import { LoadingState, ErrorState } from "./PageStates.jsx";
 
 function capitalize(str) {
   if (!str) return "";
@@ -27,9 +28,11 @@ function sockLabel(sock) {
 export function useSocksList() {
   const [socks, setSocks] = useState([]);
   const [status, setStatus] = useState("loading"); // "loading" | "ready" | "error"
+  const [attempt, setAttempt] = useState(0); // bump to retry
 
   useEffect(() => {
     let cancelled = false;
+    setStatus("loading");
     apiClient
       .get("/closet/items/")
       .then((res) => {
@@ -46,9 +49,9 @@ export function useSocksList() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
-  return { socks, status };
+  return { socks, status, retry: () => setAttempt((n) => n + 1) };
 }
 
 function SockPhoto({ sock }) {
@@ -109,10 +112,8 @@ export function SocksControl({ socksList, value, onPick, disabled = false }) {
         <div className="socks-picker" role="group" aria-label="Pick socks for this outfit">
           <p className="socks-picker-title">Pick socks (optional)</p>
 
-          {status === "loading" && <p className="closet-status">Loading your socks…</p>}
-          {status === "error" && (
-            <p className="closet-status closet-status-error">Couldn't load your socks.</p>
-          )}
+          {status === "loading" && <LoadingState message="Loading your socks…" />}
+          {status === "error" && <ErrorState message="Couldn't load your socks." onRetry={socksList.retry} />}
 
           {status === "ready" && (
             <div className="socks-picker-options">

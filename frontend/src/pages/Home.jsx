@@ -5,6 +5,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import apiClient from "../api/client";
+import { LoadingState, ErrorState } from "../PageStates.jsx";
+import { loadErrorMessage } from "../errors.js";
 import { useToast } from "../ToastContext.jsx";
 import TypeSelect from "../TypeSelect.jsx";
 import { typeFitsCategory, typeLabel } from "../itemTypes.js";
@@ -243,6 +245,7 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmingClearDemo, setConfirmingClearDemo] = useState(false);
   const [reloadKey, setReloadKey] = useState(0); // bump to re-fetch the closet
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -260,7 +263,9 @@ export default function Home() {
       })
       .catch((err) => {
         console.error("Failed to load closet items:", err);
-        if (!cancelled) setStatus("error");
+        if (cancelled) return;
+        setLoadError(loadErrorMessage(err, "your closet"));
+        setStatus("error");
       });
 
     return () => {
@@ -629,13 +634,16 @@ export default function Home() {
         </div>
       )}
 
-      {status === "loading" && <p className="closet-status">Loading your closet…</p>}
+      {status === "loading" && <LoadingState message="Loading your closet…" />}
 
       {status === "error" && (
-        <p className="closet-status closet-status-error">
-          Couldn't load your closet. Make sure the backend is running and
-          VITE_API_TOKEN is set (see src/api/client.js).
-        </p>
+        <ErrorState
+          message={loadError}
+          onRetry={() => {
+            setStatus("loading");
+            setReloadKey((n) => n + 1);
+          }}
+        />
       )}
 
       {status === "ready" && items.length === 0 && (
