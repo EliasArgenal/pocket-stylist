@@ -5,6 +5,8 @@ import io
 import requests
 import os
 import json
+import logging
+logger = logging.getLogger(__name__)
 from django.conf import settings
 
 from .link_reader import read_product_link
