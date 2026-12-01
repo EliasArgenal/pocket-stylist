@@ -48,6 +48,16 @@ BEST_BUY_CATEGORIES = [
     ClothingItem.Category.SHOES,
     ClothingItem.Category.OUTERWEAR,
 ]
+# Product types tried in each category (the values of ClothingItem.itemType).
+BEST_BUY_TYPES = {
+    "TOP": ["TEE", "LONG_SLEEVE", "BUTTON_DOWN", "BLOUSE", "POLO", "TANK", "SWEATER", "HOODIE", "ATHLETIC_SHIRT"],
+    "BOTTOM": ["JEANS", "TROUSERS", "CHINOS", "SHORTS", "ATHLETIC_SHORTS", "LEGGINGS", "SKIRT", "JOGGERS"],
+    "SHOES": ["SNEAKERS", "DRESS_SHOES", "BOOTS", "SANDALS", "LOAFERS"],
+    "OUTERWEAR": ["JACKET", "PUFFER", "BLAZER", "COAT", "CARDIGAN"],
+}
+
+# Colors that go with the most things. Used to break ties between suggestions.
+VERSATILE_COLORS = {"black", "white", "gray", "navy", "beige"}
 
 
 def _item_fits_context(item, occasion, weather_band) -> bool:
@@ -273,48 +283,83 @@ def suggest_outfits(user, occasion=None, weather_band=None, factor_weather=False
     return candidates if limit is None else candidates[:limit]
 
 
-def best_next_buy(user, top_n=3):
+def best_next_buy_candidates(user):
     """
-    v2 (fast): same answer as best_next_buy_slow, much less work. A pretend
-    item only creates NEW outfits that contain it, so instead of rebuilding
-    every outfit for every candidate we only build the ones with the pretend
-    item in them (it x the user's existing items in the other categories).
-    Returns the top `top_n` as [{"category", "color", "new_outfits"}].
+    Fast version. Every (category, item_type, color) the user doesn't own yet
+    that would unlock at least one new outfit, as
+    [{"category", "item_type", "color", "new_outfits"}] (unsorted).
+
+    A pretend item only creates NEW outfits that contain it, so instead of
+    rebuilding every outfit we only build the ones with the pretend item in
+    them (it x the user's existing items in the other categories). The pattern
+    and formality rules apply, because the pretend item carries its type.
     """
     items = list(ClothingItem.objects.filter(owner=user))
     by_cat = {cat: [i for i in items if i.category == cat] for cat in BEST_BUY_CATEGORIES}
 
     results = []
     for cat in BEST_BUY_CATEGORIES:
-        owned_colors = {(i.color or "").strip().lower() for i in by_cat[cat]}
-        for color in BEST_BUY_COLORS:
-            if color in owned_colors:
-                continue  # they already own this exact type
-            ghost = ClothingItem(owner=user, category=cat, color=color)  # never saved
-            # The pretend item is the only one in its category, so every combo
-            # built here contains it. For a jacket, require it (a combo with no
-            # jacket already existed and isn't new).
-            lists = {**by_cat, cat: [ghost]}
-            new = sum(1 for _ in _generate_combos(
-                lists[ClothingItem.Category.TOP],
-                lists[ClothingItem.Category.BOTTOM],
-                lists[ClothingItem.Category.SHOES],
-                lists[ClothingItem.Category.OUTERWEAR],
-                jacket_optional=(cat != ClothingItem.Category.OUTERWEAR),
-            ))
-            if new > 0:
-                results.append({"category": str(cat), "color": color, "new_outfits": new})
+        owned = {(i.item_type, (i.color or "").strip().lower()) for i in by_cat[cat]}
+        for item_type in BEST_BUY_TYPES[cat]:
+            for color in BEST_BUY_COLORS:
+                if (item_type, color) in owned:
+                    continue  # they already own this exact type in this color
+                ghost = ClothingItem(owner=user, category=cat, item_type=item_type, color=color)  # never saved
+                # The pretend item is the only one in its category, so every combo
+                # built here contains it. For a jacket, require it (a combo with no
+                # jacket already existed and isn't new).
+                lists = {**by_cat, cat: [ghost]}
+                new = sum(1 for _ in _generate_combos(
+                    lists[ClothingItem.Category.TOP],
+                    lists[ClothingItem.Category.BOTTOM],
+                    lists[ClothingItem.Category.SHOES],
+                    lists[ClothingItem.Category.OUTERWEAR],
+                    jacket_optional=(cat != ClothingItem.Category.OUTERWEAR),
+                ))
+                if new > 0:
+                    results.append({"category": str(cat), "item_type": item_type,
+                                    "color": color, "new_outfits": new})
+    return results
 
-    results.sort(key=lambda r: r["new_outfits"], reverse=True)
-    return results[:top_n]
 
-
-def best_next_buy_slow(user, top_n=3):
+def best_next_buy(user, seed=None):
     """
-    v1 (brute force, kept as the reference the tests compare against): for every category x basic color the user doesn't own
-    yet, pretend they own it, rebuild ALL outfits, and count how many more
-    valid outfits that gives. Returns the top `top_n` as
-    [{"category", "color", "new_outfits"}], biggest unlock first.
+    One suggestion per category (TOP, BOTTOM, SHOES, OUTERWEAR), e.g. "white
+    sneakers unlock 40 outfits", as [{"category", "item_type", "color",
+    "new_outfits"}] in that category order. A category with nothing to unlock
+    is left out.
+
+    Within a category: the most new outfits wins. Ties go to a color the user
+    doesn't own in that category yet, then to a versatile color, and anything
+    still tied is picked at random (pass `seed` for a repeatable pick), so the
+    list isn't always the first neutral.
+    """
+    rng = random.Random(seed)
+    candidates = best_next_buy_candidates(user)
+    items = list(ClothingItem.objects.filter(owner=user))
+
+    picks = []
+    for cat in BEST_BUY_CATEGORIES:
+        in_cat = [c for c in candidates if c["category"] == str(cat)]
+        if not in_cat:
+            continue
+        owned_colors = {(i.color or "").strip().lower() for i in items if i.category == cat}
+
+        def sort_key(c):
+            return (-c["new_outfits"], c["color"] in owned_colors, c["color"] not in VERSATILE_COLORS)
+
+        best_key = min(sort_key(c) for c in in_cat)
+        picks.append(rng.choice([c for c in in_cat if sort_key(c) == best_key]))
+    return picks
+
+
+def best_next_buy_slow(user, top_n=None):
+    """
+    v1 (brute force, kept as the reference the tests compare against): for
+    every category x type x basic color the user doesn't own yet, pretend they
+    own it, rebuild ALL outfits, and count how many more valid outfits that
+    gives. Returns every candidate with new outfits, biggest unlock first
+    (only the first `top_n` if given).
     """
     items = list(ClothingItem.objects.filter(owner=user))
     by_cat = {cat: [i for i in items if i.category == cat] for cat in BEST_BUY_CATEGORIES}
@@ -330,15 +375,17 @@ def best_next_buy_slow(user, top_n=3):
     baseline = total(by_cat)
     results = []
     for cat in BEST_BUY_CATEGORIES:
-        owned_colors = {(i.color or "").strip().lower() for i in by_cat[cat]}
-        for color in BEST_BUY_COLORS:
-            if color in owned_colors:
-                continue  # they already own this exact type
-            ghost = ClothingItem(owner=user, category=cat, color=color)  # never saved
-            lists = {**by_cat, cat: by_cat[cat] + [ghost]}
-            new = total(lists) - baseline
-            if new > 0:
-                results.append({"category": str(cat), "color": color, "new_outfits": new})
+        owned = {(i.item_type, (i.color or "").strip().lower()) for i in by_cat[cat]}
+        for item_type in BEST_BUY_TYPES[cat]:
+            for color in BEST_BUY_COLORS:
+                if (item_type, color) in owned:
+                    continue
+                ghost = ClothingItem(owner=user, category=cat, item_type=item_type, color=color)  # never saved
+                lists = {**by_cat, cat: by_cat[cat] + [ghost]}
+                new = total(lists) - baseline
+                if new > 0:
+                    results.append({"category": str(cat), "item_type": item_type,
+                                    "color": color, "new_outfits": new})
 
     results.sort(key=lambda r: r["new_outfits"], reverse=True)
-    return results[:top_n]
+    return results if top_n is None else results[:top_n]

@@ -6,13 +6,14 @@ from rest_framework.test import APIClient
 from closet.models import ClothingItem
 import time
 
-from .matching import best_next_buy, best_next_buy_slow, suggest_outfits
+from .matching import best_next_buy, best_next_buy_candidates, best_next_buy_slow, suggest_outfits
 from .models import Outfit
 
 
-def make_item(owner, category, color):
+def make_item(owner, category, color, item_type="", pattern=""):
     # `image` is just a path string here; these tests never open the file.
-    return ClothingItem.objects.create(owner=owner, category=category, color=color, image="test.jpg")
+    return ClothingItem.objects.create(owner=owner, category=category, color=color, image="test.jpg",
+                                       item_type=item_type, pattern=pattern)
 
 
 def make_outfit(owner, items, rating="", removed=False):
@@ -86,19 +87,57 @@ class BestNextBuyTest(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user("elias", "e@t.com", "pass")
 
-    def test_missing_shoes_is_the_top_suggestion(self):
-        # 2 tops + 2 bottoms but no shoes: any pair of shoes unlocks 4 outfits.
+    def full_closet(self):
+        for cat, color in [("TOP", "white"), ("TOP", "black"), ("BOTTOM", "black"), ("BOTTOM", "navy"),
+                           ("SHOES", "black"), ("SHOES", "white"), ("OUTERWEAR", "navy")]:
+            make_item(self.user, cat, color)
+
+    def test_missing_shoes_is_the_only_suggestion(self):
+        # 2 tops + 2 bottoms but no shoes: a pair of shoes unlocks 4 outfits,
+        # and nothing else can unlock anything without shoes.
         make_item(self.user, "TOP", "white")
         make_item(self.user, "TOP", "black")
         make_item(self.user, "BOTTOM", "black")
         make_item(self.user, "BOTTOM", "navy")
-        best = best_next_buy(self.user)
-        self.assertTrue(best)
-        self.assertEqual(best[0]["category"], "SHOES")
+        best = best_next_buy(self.user, seed=1)
+        self.assertEqual([b["category"] for b in best], ["SHOES"])
         self.assertEqual(best[0]["new_outfits"], 4)
+        self.assertIn(best[0]["item_type"], {"SNEAKERS", "DRESS_SHOES", "BOOTS", "SANDALS", "LOAFERS"})
 
     def test_empty_closet_returns_nothing(self):
         self.assertEqual(best_next_buy(self.user), [])
+
+    def test_one_suggestion_per_category(self):
+        self.full_closet()
+        best = best_next_buy(self.user, seed=1)
+        self.assertEqual([b["category"] for b in best], ["TOP", "BOTTOM", "SHOES", "OUTERWEAR"])
+        for b in best:
+            self.assertTrue(b["item_type"])
+            self.assertGreater(b["new_outfits"], 0)
+
+    def test_never_suggests_something_already_owned(self):
+        make_item(self.user, "TOP", "white", "TEE")
+        make_item(self.user, "BOTTOM", "black", "JEANS")
+        make_item(self.user, "SHOES", "white", "SNEAKERS")
+        pairs = {(c["item_type"], c["color"]) for c in best_next_buy_candidates(self.user)}
+        self.assertNotIn(("SNEAKERS", "white"), pairs)   # owned
+        self.assertIn(("SNEAKERS", "black"), pairs)      # same type, new color is fine
+
+    def test_formality_rules_apply_to_candidates(self):
+        make_item(self.user, "TOP", "white", "TEE")       # casual (2)
+        make_item(self.user, "BOTTOM", "black", "JEANS")  # casual (2)
+        shoe_types = {c["item_type"] for c in best_next_buy_candidates(self.user) if c["category"] == "SHOES"}
+        self.assertIn("SNEAKERS", shoe_types)
+        self.assertNotIn("DRESS_SHOES", shoe_types)       # formal (4): would clash
+
+    def test_pick_is_a_best_candidate_and_repeatable(self):
+        self.full_closet()
+        candidates = best_next_buy_candidates(self.user)
+        first = best_next_buy(self.user, seed=7)
+        self.assertEqual(first, best_next_buy(self.user, seed=7))
+        for pick in first:
+            most = max(c["new_outfits"] for c in candidates if c["category"] == pick["category"])
+            self.assertEqual(pick["new_outfits"], most)
 
     def test_endpoint(self):
         make_item(self.user, "TOP", "white")
@@ -107,20 +146,21 @@ class BestNextBuyTest(TestCase):
         client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=self.user).key}")
         res = client.get("/api/outfits/best_next_buy/")
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json()["suggestions"][0]["category"], "SHOES")
+        first = res.json()["suggestions"][0]
+        self.assertEqual(first["category"], "SHOES")
+        self.assertTrue(first["item_type"])
 
 
 class BestNextBuySpeedupTest(TestCase):
-    """The fast version must give exactly the same answer as the v1 brute force."""
+    """The fast version must give exactly the same answer as the brute force."""
 
     def setUp(self):
         self.user = get_user_model().objects.create_user("elias", "e@t.com", "pass")
 
     def _assert_same(self):
-        # top_n large enough to compare every candidate, not just the top 3
-        fast = best_next_buy(self.user, top_n=100)
-        slow = best_next_buy_slow(self.user, top_n=100)
-        key = lambda r: (r["category"], r["color"])
+        fast = best_next_buy_candidates(self.user)
+        slow = best_next_buy_slow(self.user)
+        key = lambda r: (r["category"], r["item_type"], r["color"])
         self.assertEqual(sorted(fast, key=key), sorted(slow, key=key))
         return fast
 
@@ -134,6 +174,14 @@ class BestNextBuySpeedupTest(TestCase):
         for cat, color in [("TOP", "white"), ("TOP", "blue"), ("BOTTOM", "black"),
                            ("SHOES", "black"), ("OUTERWEAR", "navy")]:
             make_item(self.user, cat, color)
+        self._assert_same()
+
+    def test_with_types_and_patterns(self):
+        make_item(self.user, "TOP", "white", "TEE", "striped")
+        make_item(self.user, "TOP", "gray", "BUTTON_DOWN")
+        make_item(self.user, "BOTTOM", "black", "CHINOS")
+        make_item(self.user, "SHOES", "brown", "BOOTS")
+        make_item(self.user, "OUTERWEAR", "navy", "BLAZER")
         self._assert_same()
 
     def test_missing_category(self):
@@ -150,10 +198,10 @@ class BestNextBuySpeedupTest(TestCase):
         make_item(self.user, "OUTERWEAR", "navy")
 
         start = time.perf_counter()
-        best_next_buy_slow(self.user, top_n=100)
+        best_next_buy_slow(self.user)
         slow_time = time.perf_counter() - start
         start = time.perf_counter()
-        best_next_buy(self.user, top_n=100)
+        best_next_buy_candidates(self.user)
         fast_time = time.perf_counter() - start
         print(f"\nBest next buy, 26-item closet: slow {slow_time:.2f}s, fast {fast_time:.2f}s")
 
