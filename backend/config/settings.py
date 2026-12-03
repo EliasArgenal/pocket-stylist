@@ -135,3 +135,39 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_MODEL = os.getenv("LLM_MODEL") or "gpt-4o-mini"
+
+#------- Logging configuration ------- 
+LOGGING = { 
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters":{
+        "verbose":{
+            "format": "[{asctime}] {levelname} {name} {message}",
+            "style": "{",
+        },
+    },
+
+    "handlers": {
+            "console":{
+                "class": "logging.StreamHandler",
+                "formatter": "verbose",
+            },
+            "file":{
+                "class": "logging.FileHandler",
+                "filename": BASE_DIR / "django_errors.log",
+                "formatter": "verbose",
+            },
+    },
+    "loggers": {
+        "django":{
+            "handlers": ["console", "file"],
+            "level": "ERROR",
+            "propagate": True,
+        },
+        "closet":{
+            "handlers": ["console", "file"],
+            "level": "ERROR",
+            "propagate": True,
+        },
+    },
+}
