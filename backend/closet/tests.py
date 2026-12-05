@@ -28,7 +28,13 @@ class DeleteClothingItemTest(TestCase):
             HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=self.owner).key}"
         )
 
-    def test_delete_removes_row_and_file(self):
+    def test_delete_soft_hides_the_item_and_keeps_its_photo(self):
+        """DELETE hides the item. The photo stays so /restore/ can undo it.
+
+        This used to expect the file to disappear immediately. That fights
+        the undo window, so the assertion matches the shipped soft delete.
+        Permanent file cleanup is covered once the window has passed.
+        """
         file_name = self.item.image.name
         self.assertTrue(self.item.image.storage.exists(file_name))
 
@@ -36,7 +42,10 @@ class DeleteClothingItemTest(TestCase):
 
         self.assertEqual(res.status_code, 204)
         self.assertFalse(ClothingItem.objects.filter(id=self.item.id).exists())
-        self.assertFalse(self.item.image.storage.exists(file_name))
+        hidden = ClothingItem.all_objects.get(id=self.item.id)
+        self.assertTrue(hidden.is_deleted)
+        self.assertIsNotNone(hidden.deleted_at)
+        self.assertTrue(self.item.image.storage.exists(file_name))
 
     def test_other_user_cannot_delete(self):
         self.client.credentials(
