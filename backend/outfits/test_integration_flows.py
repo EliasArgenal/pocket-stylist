@@ -487,6 +487,37 @@ class ClosetMaintenanceFlowTest(TempMediaMixin, TestCase):
         self.assertNotIn(jamie_demo.pk, casey_ids)
         self.assertNotIn(socks["id"], casey_ids)
 
+    def test_demo_load_sets_occasion_weather_and_formality(self):
+        """Demo load copies manifest occasions/weather and item_type.
+
+        Formality is not its own column; the API derives it from item_type.
+        Socks stay untagged so they still fit any occasion or weather.
+        Upload tagging is not involved.
+        """
+        manifest = json.loads((settings.BASE_DIR / "demo_closet" / "manifest.json").read_text())
+        loaded = self.client.post("/api/closet/items/demo/load/")
+        self.assertEqual(loaded.status_code, 200, loaded.content)
+        self.tag_item.assert_not_called()
+
+        by_notes = {row["notes"]: row for row in self.client.get("/api/closet/items/").json()}
+        self.assertEqual(len(by_notes), len(manifest))
+        valid_occasions = {choice for choice, _label in ClothingItem.Occasion.choices}
+        valid_weather = {choice for choice, _label in ClothingItem.WeatherBand.choices}
+        for entry in manifest:
+            row = by_notes[f"demo:{entry['filename']}"]
+            self.assertEqual(row["item_type"], entry["item_type"])
+            self.assertEqual(row["formality"], entry["formality"])
+            self.assertEqual(row["occasions"], entry["occasions"])
+            self.assertEqual(row["weather_bands"], entry["weather_bands"])
+            self.assertTrue(set(row["occasions"]) <= valid_occasions)
+            self.assertTrue(set(row["weather_bands"]) <= valid_weather)
+            if entry["category"] == "SOCKS":
+                self.assertEqual(row["occasions"], [])
+                self.assertEqual(row["weather_bands"], [])
+            else:
+                self.assertTrue(row["occasions"])
+                self.assertTrue(row["weather_bands"])
+
     @unittest.expectedFailure
     def test_clearing_the_demo_closet_removes_the_copied_photos(self):
         """Bug: DELETE /api/closet/items/demo/clear/ uses QuerySet.delete().

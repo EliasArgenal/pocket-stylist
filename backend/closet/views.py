@@ -251,6 +251,10 @@ class ClothingItemViewSet(viewsets.ModelViewSet): #viewset gives a list of actio
                 item_type=entry["item_type"],
                 color=entry["color"],
                 pattern=entry["pattern"],
+                # Multi-value. Blank stays blank so socks still fit anything.
+                # Formality is not stored; it is derived from item_type.
+                occasions=entry.get("occasions") or [],
+                weather_bands=entry.get("weather_bands") or [],
                 is_demo=True,
                 notes=f"demo:{filename}" # Store filename in notes to track duplicates
             )
